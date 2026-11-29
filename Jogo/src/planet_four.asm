@@ -109,6 +109,14 @@ p4_reset:
  bne @clear
  pla
  sta n2_rank
+ ldx player
+ lda p7_ret,x
+ beq @objects
+ lda home_rank,x
+ sta n2_rank
+ lda home_fraction,x
+ sta n2_rankfrac
+@objects:
  jsr p4_field_objects
  lda #N2_GATE_WAIT
  sta n2_grace

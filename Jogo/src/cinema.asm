@@ -68,7 +68,9 @@ cin_route:
  cmp #7
  beq @transmission
  cmp #0
- beq @ending
+ bne @ordinary_exit
+ jmp @ending
+@ordinary_exit:
  ldx next_room
  cpx #ROOM_COUNT
  bcs @hold
@@ -101,6 +103,17 @@ cin_route:
 @passage:
  jmp cin_enter_next
 @travel:
+ lda room
+ cmp #P5_ROOM
+ beq @five
+ cmp #P5_ROOM+1
+ bne @warp
+@five:
+ ; This destination is only produced by the return itinerary.
+ lda next_room
+ cmp #P4_ROOM
+ beq cin_enter_next
+@warp:
  lda next_room
  cmp #ROOM_COUNT
  bcs @hold
@@ -138,6 +151,7 @@ cin_route:
  jmp cin_start
 
 cin_enter_next:
+ jsr home_handoff_bridge
  jsr blank_field
  lda next_room
  cmp #ROOM_COUNT

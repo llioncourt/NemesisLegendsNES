@@ -5,7 +5,7 @@ import numpy as np
 from assets import RGB, packed_tile, pack_columns
 
 
-def field_pages(room,vram,V,D,features,variants,*,overflow=False,single_bank=False):
+def field_pages(room,vram,V,D,features,variants,*,overflow=False,single_bank=False,resident=()):
     grid=np.asarray(room['grid'])
     height,width=grid.shape
     pictures=[];keys={};ident={}
@@ -28,9 +28,12 @@ def field_pages(room,vram,V,D,features,variants,*,overflow=False,single_bank=Fal
         for y in range(h):
             for x in range(w):
                 by_cell.setdefault((left+x,top+y),set()).update(native(c,top+y) for c in variants(i,x,y))
+    always={native(code,8*band) for code in resident for band in range(3)}
     nq=(height//2)*(width//2)
     W=np.zeros((nq,len(pictures)),np.float64)
-    needs=[set() for _ in range(width)]
+    needs=[set(always) for _ in range(width)]
+    if always:
+        W[:,sorted(always)]=1/width
     for y in range(height):
         for x in range(width):
             original=int(base[y,x]);ids=by_cell.get((x,y),{original})

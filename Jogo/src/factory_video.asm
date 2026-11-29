@@ -83,3 +83,11 @@ home_loss_bridge:
  lda #P6_BANK
  sta $9000
  jmp cr_return_loss
+
+home_handoff_bridge:
+ lda #SEVENTH_BANK
+ sta $9000
+ jsr p5_handoff
+ lda #FLOW_BANK
+ sta $9000
+ rts

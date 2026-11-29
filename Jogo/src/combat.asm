@@ -224,6 +224,9 @@ combat_move:
  jmp @check_actor
 @field_actor:
  lda enemy,x
+ beq @previous
+ cmp #P5_RAY
+ beq @previous
 @check_actor:
  beq @previous
  jsr actor_touches_pilot
@@ -484,7 +487,9 @@ move_beam:
  lda shot_x,x
  clc
  adc beam_motion+1
- bcs @ended
+ bcc @on_screen
+ jmp @ended
+@on_screen:
  sta shot_x,x
  lda beam_phase,x
  cmp #2
@@ -542,6 +547,7 @@ move_beam:
  beq @ended
  dec win_hi               ; last open pixel, excluding the obstruction
 @actors:
+ jsr beam_reflection
  jsr shoot_actors
  rts
 @ended:
@@ -717,6 +723,8 @@ shoot_actors:
  jmp @active
 @normal:
  lda enemy,x
+ cmp #P5_RAY
+ beq @next
  cmp #33
  beq @next
  cmp #0
@@ -1538,4 +1546,14 @@ boss_path:
  rts
 @miss:
  clc
+ rts
+
+beam_reflection:
+ lda room
+ cmp #P5_ROOM
+ bne @done
+ lda p5_return
+ beq @done
+ jmp p5_reflect_bridge
+@done:
  rts

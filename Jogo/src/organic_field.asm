@@ -61,6 +61,26 @@ p5_overlay_rows:
  ldx p5_site_i
  dex
  bpl @site
+ lda p5_ray_live
+ beq @collision
+ ldx #11
+@ray:
+ lda enemy,x
+ cmp #P5_RAY
+ bne @next_ray
+ lda world
+ sec
+ sbc n2_home,x
+ and #63
+ cmp n2_local,x
+ bcs @next_ray
+ ldy n2_clock,x
+ lda n2_frame,x
+ sta column,y
+@next_ray:
+ dex
+ bpl @ray
+@collision:
  lda world
  and #63
  tax

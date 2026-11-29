@@ -1,4 +1,4 @@
-; Fifth outbound planet. The industrial mothership driver is shared with
+; Fifth planet on both legs. The industrial mothership driver is shared with
 ; planet four. All other modes below execute in the stage-seven program window.
 p5_active=$6100
 p5_clock=$6120
@@ -27,6 +27,15 @@ p5_limit=$62b5
 p5_lane=$62b6
 p5_gain=$62b7
 p5_candidate=$62c5
+p5_return=$62c6
+p5_flyer_gap=$62c7
+p5_flyer_count=$62c8
+p5_gate_cap=$62c9
+p5_ray_count=$62ca
+p5_ray_bottom=$62cb
+p5_ray_live=$62cd
+P5_FLYER=47
+P5_RAY=48
 
 p5_call:
  pha
@@ -39,11 +48,11 @@ p5_call:
  pla
  jmp p5_foreign
 p5_calls_lo:
- db <p4_reset,<p3_opening,<p3_generator,<n2_generator,<n2_alloc,<p2_rng,<n2_move,<p4_actor,<p4_draw,<p4_mask,<n2_actor
+ db <p4_reset,<p3_opening,<p3_generator,<n2_generator,<n2_alloc,<p2_rng,<n2_move,<p4_actor,<p4_draw,<p4_mask,<n2_actor,<cr_fire_from_actor,<actor_test,<kill_actor
 p5_calls_hi:
- db >p4_reset,>p3_opening,>p3_generator,>n2_generator,>n2_alloc,>p2_rng,>n2_move,>p4_actor,>p4_draw,>p4_mask,>n2_actor
+ db >p4_reset,>p3_opening,>p3_generator,>n2_generator,>n2_alloc,>p2_rng,>n2_move,>p4_actor,>p4_draw,>p4_mask,>n2_actor,>cr_fire_from_actor,>actor_test,>kill_actor
 p5_calls_bank:
- db 1,P3_BANK,P3_BANK,PLANET_BANK,PLANET_BANK,PLANET_BANK,PLANET_BANK,1,1,1,PLANET_BANK
+ db 1,P3_BANK,P3_BANK,PLANET_BANK,PLANET_BANK,PLANET_BANK,PLANET_BANK,1,1,1,PLANET_BANK,P6_BANK,COMBAT_BANK,COMBAT_BANK
 
 p5_reset:
  ldy #0
@@ -53,6 +62,13 @@ p5_reset:
  lda #0
  sta p3_gap6
  sta p3_count6
+ ldx player
+ lda p7_ret,x
+ sta p5_return
+ lda #2
+ clc
+ adc p5_return
+ sta p5_gate_cap
  ldx #P5_SITES-1
 @site:
  lda p5_xlo,x
@@ -73,7 +89,10 @@ p5_reset:
  cpx #P5_STATIC
  bcs @next
  lda p5_flags,x
+ cmp p5_return
+ bcc @enable
  bne @next
+@enable:
  inc p5_active,x
 @next:
  dex
@@ -98,10 +117,19 @@ p5_stop:
  sta p5_segment
  lda #7
  sta boss
+ lda p5_return
+ beq @outbound
+ lda #<P5_RETURN_HOLD
+ sta p4_time
+ lda #>P5_RETURN_HOLD
+ sta p4_time+1
+ jmp @pulse
+@outbound:
  lda #<P5_HOLD
  sta p4_time
  lda #>P5_HOLD
  sta p4_time+1
+@pulse:
  lda #210
  sta p5_pulse
  lda #30
@@ -169,12 +197,72 @@ p5_generator:
  jmp p5_call
 @loops:
  cmp #6
- bne @done
+ bne @flyer
  ldy #2
  jmp p5_call
+@flyer:
+ cmp #5
+ bne @done
+ lda p5_return
+ beq @done
+ jmp p5_flyer_wave
 @done:
- ; MSX generator five is enabled only on the return journey (p01:71EA).
  rts
+
+; p01:$71EA. Both sector nibbles clock the same signed countdown.
+p5_flyer_wave:
+ dec p5_flyer_gap
+ bpl @done
+ lda #P5_WAVE_GAP
+ sta p5_flyer_gap
+ inc p5_flyer_count
+ lda p5_flyer_count
+ and #3
+ bne @spawn
+ lda n2_rank
+ asl a
+ sta p5_flyer_gap
+ lda #P5_BATCH_GAP
+ sec
+ sbc p5_flyer_gap
+ sta p5_flyer_gap
+ rts
+@spawn:
+ and #1
+ tay
+ lda p5_entry_y,y
+ sta s2_y
+ ; The MSX top-left is $F8. Hold the offscreen centre at 255 until its first move.
+ lda #P5_ENTRY_X+7
+ sta s2_x
+ lda #P5_FLYER
+ ldy #4
+ jsr p5_call
+ bcc @done
+ lda #P5_DROP
+ sta enemy_drop,x
+ lda #<P5_FLYER_VX
+ sta s2_vxfrac,x
+ lda #>P5_FLYER_VX
+ sta enemy_vx,x
+ lda enemy_y,x
+ cmp #P5_CENTRE_Y+40
+ lda #>P5_FLYER_VY
+ bcc @vertical
+ lda #0-(>P5_FLYER_VY)
+@vertical:
+ sta enemy_vy,x
+ ldy #5
+ jsr p5_call
+ and #7
+ ldy n2_rank
+ clc
+ adc p5_shot_delay,y
+ sta n2_timer,x
+@done:
+ rts
+p5_entry_y:
+ db P5_HIGH_Y+40,P5_LOW_Y+40
 
 p5_event:
  lda p4_time
@@ -240,7 +328,7 @@ p5_event:
  inx
  cpx #P5_GATES
  bcc @count
- cpy #2
+ cpy p5_gate_cap
  bcs @retry
  ldy #5
  jsr p5_call
@@ -452,7 +540,10 @@ p5_gate_step:
 @again:
  lda #1
  sta p5_action,x
- ldy #50
+ ldy #P5_REOPEN
+ lda p5_return
+ beq @set
+ ldy #P5_RETURN_REOPEN
  bne @set
 @remove:
  lda #0
@@ -614,6 +705,14 @@ p5_mark:
 
 p5_actor:
  lda enemy,x
+ cmp #P5_RAY
+ bne @flyer
+ jmp p5_ray_step
+@flyer:
+ cmp #P5_FLYER
+ bne @ordinary
+ jmp p5_flyer_step
+@ordinary:
  cmp #40
  bne @spore
  ldy #7
@@ -653,8 +752,65 @@ p5_actor:
  ldy #6
  jmp p5_call
 
+p5_flyer_step:
+ inc actor_anim,x
+ lda n2_rank
+ cmp #P5_FIRE_RANK
+ bcc @steer
+ dec n2_timer,x
+ bne @steer
+ ldy #11
+ jsr p5_call
+@steer:
+ lda n2_local,x
+ bne @spring
+ lda enemy_y,x
+ cmp #P5_CENTRE_Y+40
+ bne @move
+ inc n2_local,x
+ bne @move
+@spring:
+ lda #P5_CENTRE_Y+40
+ cmp enemy_y,x
+ bcc @up
+ lda s2_vyfrac,x
+ clc
+ adc #<P5_FLYER_ACCEL
+ sta s2_vyfrac,x
+ bcc @move
+ inc enemy_vy,x
+ jmp @move
+@up:
+ lda s2_vyfrac,x
+ sec
+ sbc #<P5_FLYER_ACCEL
+ sta s2_vyfrac,x
+ bcs @move
+ dec enemy_vy,x
+@move:
+ ldy #6
+ jsr p5_call
+ bcc @done
+ lda enemy_phase,x
+ bne @done
+ inc enemy_phase,x
+ inc enemy_x,x
+@done:
+ rts
+
 p5_pose:
  lda enemy,x
+ cmp #P5_FLYER
+ bne @orbit
+ lda actor_anim,x
+ lsr a
+ lsr a
+ and #3
+ tay
+ lda p5_flyer,y
+ tay
+ rts
+@orbit:
  cmp #31
  bne @loop
  ldy n2_local,x
@@ -702,6 +858,10 @@ p5_draw:
  rts
 @space:
  lda enemy,x
+ cmp #P5_RAY
+ bne @sprite
+ rts
+@sprite:
  cmp #34
  beq @shared
  cmp #40
@@ -891,4 +1051,290 @@ p5_hit:
  jmp @loop
 @pass:
  clc
+ rts
+
+; The side rooms keep the rank at the fork. Returning to an ordinary planet
+; adds $0080 once. p01:$7FA4 clamps only the integer byte at fifteen.
+p5_handoff:
+ ldx player
+ lda p7_ret,x
+ beq @done
+ lda room
+ cmp #P5_ROOM
+ beq @five
+ cmp #P5_ROOM+1
+ beq @leave_hull
+ cmp #P6_ROOM
+ bcc @done
+ cmp #P6_ROOM+3
+ bcs @done
+ lda next_room
+ cmp #P5_ROOM
+ beq @planet
+ cmp #P6_ROOM+1
+ bcc @done
+ cmp #P6_ROOM+3
+ bcc @remember
+ rts
+@five:
+ lda next_room
+ cmp #P4_ROOM
+ beq @planet
+ cmp #P5_ROOM+1
+ bne @done
+@remember:
+ lda n2_rank
+ sta home_rank,x
+ lda n2_rankfrac
+ sta home_fraction,x
+ rts
+@leave_hull:
+ lda next_room
+ cmp #P4_ROOM
+ bne @done
+ ; p01:$7C3F restores the launch coordinates after a boarding sequence.
+ lda #0
+ sta home_arrival,x
+ beq @add
+@planet:
+ jsr @remember
+ lda shipx
+ sta home_entry_x,x
+ lda shipy
+ sta home_entry_y,x
+ lda #2
+ sta home_arrival,x
+@add:
+ clc
+ lda home_fraction,x
+ adc #CR_RETURN_STEP
+ sta home_fraction,x
+ lda home_rank,x
+ adc #0
+ cmp #16
+ bcc @set
+ lda #15
+@set:
+ sta home_rank,x
+@done:
+ rts
+
+; p02:$9809..$9864. The reflected beam is drawn as background cells and
+; occupies no OAM slots, even when all thirteen characters are visible.
+p5_ray_step:
+ jsr p5_ray_dirty
+ lda enemy_phase,x
+ bne @advance
+ inc enemy_phase,x
+ inc n2_local,x
+ lda #P5_RAY_COUNT
+ sta n2_link,x
+ ldy n2_timer,x
+ lda p5_ray_tiles,y
+ sta n2_frame,x
+ jmp @publish
+@advance:
+ ldy #P5_RAY_RATE
+ cmp #3
+ beq @shrink
+@slide:
+ lda enemy_x,x
+ sec
+ sbc #8
+ sta enemy_x,x
+ beq @edge
+ lda enemy_phase,x
+ cmp #1
+ bne @moved
+ inc n2_local,x
+ dec n2_link,x
+ beq @full
+@moved:
+ dey
+ bne @slide
+ beq @publish
+@full:
+ inc enemy_phase,x
+ bne @publish
+@edge:
+ lda #3
+ sta enemy_phase,x
+ bne @publish
+@shrink:
+ dec n2_local,x
+ beq @expired
+ dey
+ bne @shrink
+@publish:
+ lda enemy_x,x
+ lsr a
+ lsr a
+ lsr a
+ clc
+ adc cam
+ and #63
+ sta n2_home,x
+ jsr p5_ray_dirty
+ ; Test the cockpit against the visible strip, including the current fine scroll.
+ lda n2_timer,x
+ cmp #4
+ lda #3
+ bcc @height
+ lda #9
+@height:
+ clc
+ adc enemy_y,x
+ cmp shipy
+ bcc @done
+ lda shipy
+ clc
+ adc #2
+ cmp enemy_y,x
+ bcc @done
+ lda shipx
+ clc
+ adc fine
+ adc #3
+ cmp enemy_x,x
+ bcc @done
+ sbc enemy_x,x
+ cmp #6
+ bcc @contact
+ sec
+ sbc #6
+ lsr a
+ lsr a
+ lsr a
+ cmp n2_local,x
+ bcs @done
+@contact:
+ jmp harm
+@expired:
+ dec p5_ray_live
+ lda #0
+ sta enemy,x
+@done:
+ rts
+
+p5_ray_dirty:
+ lda n2_local,x
+ beq @done
+ sta p5_ray_count
+ lda n2_clock,x
+ clc
+ adc #1
+ sta p5_ray_bottom
+ ldy n2_home,x
+@column:
+ lda p5_topdirty,y
+ cmp #255
+ bne @top
+ inc p5_changes
+@top:
+ lda n2_clock,x
+ cmp p5_topdirty,y
+ bcs @bottom
+ sta p5_topdirty,y
+@bottom:
+ lda p5_ray_bottom
+ cmp p5_botdirty,y
+ bcc @next
+ sta p5_botdirty,y
+@next:
+ iny
+ tya
+ and #63
+ tay
+ dec p5_ray_count
+ bne @column
+@done:
+ rts
+
+; p02:$89B6. A laser is consumed by the first reflector that it touches.
+; Other enemies between the muzzle and that contact still receive the hit.
+p5_reflect_hit:
+ lda #255
+ sta nearest
+ sta nearest_x
+ ldx #11
+@find:
+ lda enemy,x
+ cmp #P5_FLYER
+ bne @next
+ ldy #12
+ jsr p5_call
+ bcc @next
+ lda enemy_x,x
+ cmp nearest_x
+ bcs @next
+ sta nearest_x
+ stx nearest
+@next:
+ dex
+ bpl @find
+ ldx nearest
+ bpl @hit
+ rts
+@hit:
+ ; The ray originates at the reflector's upper-left MSX coordinate.
+ lda enemy_x,x
+ sec
+ sbc #8
+ bcs @left
+ lda #0
+@left:
+ cmp win_lo
+ bcs @clip
+ lda win_lo
+@clip:
+ cmp win_hi
+ bcs @consume
+ sta win_hi
+@consume:
+ inc shot_exit
+ ldy #13
+ jsr p5_call
+ lda enemy_x,x
+ cmp #24
+ bcc @done
+ sec
+ sbc #8
+ and #$f8
+ sta enemy_x,x
+ ldy slot
+ lda shot_y,y
+ ldy laser_level
+ cpy #3
+ bcc @thin
+ lda enemy_y,x
+ sec
+ sbc #8
+ and #$f8
+ ldy #4
+ bne @style
+@thin:
+ and #$fe
+ pha
+ lsr a
+ and #3
+ tay
+ pla
+@style:
+ sta enemy_y,x
+ sec
+ sbc #32
+ lsr a
+ lsr a
+ lsr a
+ sta n2_clock,x
+ tya
+ sta n2_timer,x
+ lda #0
+ sta n2_local,x
+ sta enemy_phase,x
+ lda #P5_RAY
+ sta enemy,x
+ inc p5_ray_live
+ inc fx_request+SND_02
+@done:
  rts

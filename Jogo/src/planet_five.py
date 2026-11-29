@@ -40,7 +40,10 @@ def terrain(room):
         for h in range(8,14):
             if h<=5+y<h+4:codes.update(f[7*(5+y-h)+x] for f in broken)
         return codes
-    lookup,stats=field_pages(room,V.de_la_fase(5),V,D,features,variants,overflow=True)
+    ray_codes=[p.block(2,0x980a,1)[0]+i for i in range(4)]+[p.block(2,0x9860,1)[0]]
+    lookup,stats=field_pages(room,V.de_la_fase(5),V,D,features,variants,overflow=True,single_bank=True,resident=ray_codes)
+    ray_tiles=[lookup[0][code] for code in ray_codes]
+    assert all(lookup[b][code]==tile for b in (1,2) for code,tile in zip(ray_codes,ray_tiles))
     room['field_fourth']=room['chr'][3072:];room['chr']=room['chr'][:3072]+bytes(1024)
     room['checkpoint']=p.word(1,0x694a+10)-31
     room['end']+=p.word(1,0x7b51)
@@ -59,14 +62,14 @@ def terrain(room):
     rows('p5_heads',heads,5,7)
     # The damage can span any of two screen thirds independently of the random hole height.
     for band in (1,2):rows('p5_fracture'+str(band),broken,band*8,7)
-    return gates,pillars,stats,cells,dirs
+    return gates,pillars,stats,cells,dirs,ray_tiles
 
 
 def compile_fifth_planet(room,opening,protected,palette,db):
     p=Planet();_,D,_,V=sequel_readers()
-    gates,pillars,stats,cells,dirs=terrain(room)
+    gates,pillars,stats,cells,dirs,ray_tiles=terrain(room)
     vr=V.sprites_de_la_fase(5)
-    tables={};pictures=[];ids=[]
+    tables={'p5_ray_tiles':ray_tiles};pictures=[];ids=[]
     def native(group,kind,patterns,colors):
         seq=[]
         for color in colors:
@@ -79,6 +82,8 @@ def compile_fifth_planet(room,opening,protected,palette,db):
     attr=lambda kind:p.block(0,0x4f45+7*kind,7)
     native('orbit',13,p.block(2,0x9beb,6),[attr(13)[5]])
     native('loop',17,p.block(2,0x9d67,4),[attr(17)[5]])
+    native('flyer',15,p.block(2,0x9c3c,4),[attr(15)[5]])
+    tables['p5_shot_delay']=list(p.block(0,0x4ea4,16))
     colors=p.block(3,0xa013,4)
     for kind,name in ((0x25,'spore'),(0x30,'shard')):
         n=attr(kind)[4]
@@ -116,6 +121,16 @@ def compile_fifth_planet(room,opening,protected,palette,db):
     constants={'P5_ROOM':21,'P5_STOP':room['end']-p.word(1,0x7b51),'P5_END':room['end'],
                'P5_HOLD':p.word(3,0xa03e),'P5_RETURN_HOLD':p.word(3,0xa047),
                'P5_OPEN_END':p.block(1,0x6ec6,1)[0],'P5_STATIC':8,'P5_GATES':len(gates),'P5_SITES':len(gates)+len(pillars)}
+    # Immediate operands of generator 5, its actor, and both gate schedules.
+    source_bytes={'P5_WAVE_GAP':(1,0x71f5), 'P5_BATCH_GAP':(1,0x71ff),
+                  'P5_LOW_Y':(1,0x720b), 'P5_HIGH_Y':(1,0x7207),
+                  'P5_RAY_COUNT':(2,0x89df), 'P5_RAY_RATE':(2,0x981e),
+                  'P5_ENTRY_X':(1,0x720d), 'P5_DROP':(1,0x720f),
+                  'P5_CENTRE_Y':(2,0x9c19), 'P5_FIRE_RANK':(2,0x9c44),
+                  'P5_REOPEN':(3,0xa1f0), 'P5_RETURN_REOPEN':(3,0xa1f4)}
+    constants.update({key:p.block(bank,addr,1)[0] for key,(bank,addr) in source_bytes.items()})
+    constants.update(P5_FLYER_VX=p.word(2,0x9bf8), P5_FLYER_VY=p.word(2,0x9bfe),
+                     P5_FLYER_ACCEL=p.word(2,0x9c23))
     assert room['end']==447 and not room['mounts'] and p.block(1,0x7b5d,5)==bytes.fromhex('2e02cd817a')
     layout=''.join(db(k,v) for v,k in cells.items())+''.join(directory(k,v) for k,v in dirs.items())
     actors=''.join(db(k,v) for k,v in tables.items())+descriptors('p5_shapes',poses,db)

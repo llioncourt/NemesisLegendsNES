@@ -106,3 +106,11 @@ third_shoot:
  lda #THIRD_BANK
  sta $9000
  rts
+
+p5_reflect_bridge:
+ lda #SEVENTH_BANK
+ sta $9000
+ jsr p5_reflect_hit
+ lda #COMBAT_BANK
+ sta $9000
+ rts

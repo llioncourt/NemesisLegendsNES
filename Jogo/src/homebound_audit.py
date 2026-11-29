@@ -13,16 +13,16 @@ from packed_fields import cartridge_column
 from planet_one import Planet
 
 
-def terrain(p):
+def terrain(p, stage=6):
     # $48A0 indexes six metatile IDs per four columns. The final metatile
     # contributes only two rows to the 22-row SCREEN 2 playfield.
-    first, last, stop = struct.unpack('<3H', p.block(1, 0x6986 + 6 * 6, 6))
+    first, last, stop = struct.unpack('<3H', p.block(1, 0x6986 + 6 * stage, 6))
     pointers = sorted(p.word(13, 0x7900 + 2*i) for i in range(12))
-    start = p.word(13, 0x790c)
+    start = p.word(13, 0x7900 + 2*stage)
     end = pointers[pointers.index(start) + 1]
     blocks = p.block(14, start, end - start)
-    table = p.word(0, 0x5557 + 12)
-    threshold = p.block(0, 0x494a + 6, 1)[0]
+    table = p.word(0, 0x5557 + 2*stage)
+    threshold = p.block(0, 0x494a + stage, 1)[0]
 
     @lru_cache(None)
     def meta(code):
@@ -210,3 +210,203 @@ def verify_homebound(rom, labels, room, turret_base, gun_assets, cinema, end_ban
                 turrets=len(mounts), hatches=len(ports), growing_crystals=len(growth),
                 opening_type=11, generators=sorted({v for s in sectors for v in (s>>4,s&15) if v}),
                 gradius_ii_poses=equivalents, theater=['return_en','return_jp','crystal'])
+
+
+def verify_return_five(rom, labels, room, cinema, flow):
+    """Compare the published PPU/PRG layout with the two selected cartridges."""
+    from assets import sequel_readers
+    from asset_rom import sprite16
+
+    p = Planet()
+    nes = book()
+    _, _, _, video = sequel_readers()
+    vram = video.de_la_fase(5)
+    start_chr = 16 + rom[4]*16384
+
+    def read(bank, address, length):
+        pc = labels[address] if isinstance(address, str) else address
+        assert (pc & 8191)+length <= 8192
+        start = 16 + 8192*bank + (pc & 8191)
+        return rom[start:start+length]
+
+    def byte(bank, name, i):
+        return read(bank, labels[name]+i, 1)[0]
+
+    def pointer(bank, name, i):
+        return byte(bank,name+'_lo',i) + 256*byte(bank,name+'_hi',i)
+
+    def code(bank, start, end):
+        return read(bank, start, labels[end]-labels[start])
+
+    def op(opcode, label):
+        return bytes([opcode])+struct.pack('<H',labels[label])
+
+    def page(i):
+        return rom[start_chr+1024*i:start_chr+1024*(i+1)]
+
+    def parts(bank, name, i):
+        at = pointer(bank,name,i)
+        return list(struct.iter_unpack('<bBBb',read(bank,at+1,4*read(bank,at,1)[0])))
+
+    tail = byte(3,'room_tail',21)
+    bg = b''.join(page(i) for i in (byte(3,'room_chr',21),tail+1,tail+2,byte(3,'room_field_last',21)))
+    obj = b''.join(page(i) for i in read(3,labels['p4_obj_pages']+8,4))
+    assert room['planet_upper'][:992] == bg[2048:3040]
+
+    @lru_cache(None)
+    def msx_tile(band, tile):
+        offset = band*2048+tile*8
+        cols = vram[video.COLORES+offset:video.COLORES+offset+8]
+        dots = vram[video.DIBUJOS+offset:video.DIBUJOS+offset+8]
+        return bytes((d if c>>4>1 else 0) | (d^255 if c&15>1 else 0) for c,d in zip(cols,dots))
+
+    nes_mask = [bytes(a|b for a,b in zip(bg[t*16:t*16+8],bg[t*16+8:t*16+16])) for t in range(256)]
+    first, last, stop, terrain_columns = terrain(p,5)
+    width = pointer(3,'room_width',21)
+    assert (first,last,stop,width)==(128,416,415,448)
+    assert pointer(3,'checkpoint',21)+31 == p.word(1,0x6954)
+    assert room['end'] == stop+p.word(1,0x7b51)
+    seq = pointer(3,'room_sequence',21)
+    bank = byte(3,'room_sequence_bank',21)
+    stars = p.block(0,0x49e8,32)
+    solid = p.block(1,0x697f,1)[0]
+    for x in range(width):
+        star = stars[x%32]
+        column = terrain_columns[x-first] if first<=x<last else bytes(
+            254+(star&1) if y+1==star else 0 for y in range(22))
+        packed = cartridge_column(read,bank,seq,x)
+        assert packed[22:25] == sum((0<v<solid)<<y for y,v in enumerate(column)).to_bytes(3,'little')
+        for y,v in enumerate(column):
+            assert nes_mask[packed[y]]==msx_tile(y//8,v),(x,y,v,packed[y])
+    placements = list(p.records(12,p.word(12,0xba1c),3))
+    points = [(lo+256*(b&7),b>>3,c>>7) for lo,b,c in placements]
+    for i,(x,y,flag) in enumerate(points):
+        assert byte(56,'p5_xlo',i)+256*byte(56,'p5_xhi',i)==x
+        assert (byte(56,'p5_top',i),byte(56,'p5_flags',i))==(y,flag)
+    assert [v[:2] for v in points if v[2]]==[(300,15),(332,1)]
+    for frame in range(16):
+        raw = p.block(15,p.word(15,0xb661+2*(31+frame)),48)
+        for row in range(6):
+            tile_row = read(55,pointer(55,'p5_gates',6*frame+row),9)
+            source = raw[row*8:row*8+8]
+            band = ((1 if frame<8 else 15)+row)//8
+            assert tile_row[8]==sum((0<v<solid)<<i for i,v in enumerate(source))
+            assert [nes_mask[t] for t in tile_row[:8]]==[msx_tile(band,t) for t in source]
+    pillars = [int.from_bytes(r,'little') for r in p.records(11,p.word(11,0xb433),2)]
+    assert len(pillars)==5
+    for i,x in enumerate(pillars,14):
+        assert byte(56,'p5_xlo',i)+256*byte(56,'p5_xhi',i)==x
+    for i,(y,x) in enumerate(struct.iter_unpack('BB',p.block(3,p.word(3,0xa0e9),12)),8):
+        assert byte(56,'p5_xlo',i)+256*byte(56,'p5_xhi',i)==stop-31+x//8
+        assert byte(56,'p5_top',i)==y//8
+    sectors = p.block(14,p.word(14,0x99d1),16)
+    assert read(56,'p5_sectors',16)==sectors
+    assert not list(p.records(14,p.word(14,0x955e),3))
+    assert not list(p.records(14,p.word(14,0x9a71),4))
+    assert [i for i,v in enumerate(sectors) if v==0x55]==[2,7]
+    assert p.word(1,0x6e0f)==0x71ea and p.block(1,0x7211,2)==bytes([0x3e,15])
+    tick = code(56,'p5_tick','p5_generator')
+    assert op(0x20,'p5_generator') in tick and op(0x4c,'p5_generator') in tick
+    assert bytes([0xe0,p.block(1,0x6df5,1)[0]]) in tick
+    assert op(0x4c,'p5_flyer_wave') in code(56,'p5_generator','p5_flyer_wave')
+    wave = code(56,'p5_flyer_wave','p5_entry_y')
+    for address in (0x71f5,0x71ff,0x720f):
+        assert bytes([0xa9,p.block(1,address,1)[0]]) in wave
+    assert bytes([0xa9,p.block(1,0x720d,1)[0]+7]) in wave
+    assert read(56,'p5_entry_y',2)==bytes(p.block(1,i,1)[0]+40 for i in (0x7207,0x720b))
+    assert wave[:4]==bytes.fromhex('ce c7 62 10') and bytes.fromhex('ee c8 62 ad c8 62 29 03') in wave
+    # Compare an event schedule from the packed sector bytes with the closed-form
+    # cycle of p01:$71EA. Inactive sectors preserve the outstanding countdown.
+    def loaded_store(register):
+        marker=bytes([0xa9,register,0x8d,0xc7,0x62])
+        assert marker in wave
+        return wave[wave.index(marker)+1]
+    short=loaded_store(p.block(1,0x71f5,1)[0])
+    long_gap=p.block(1,0x71ff,1)[0]
+    assert bytes([0xa9,long_gap,0x38,0xed,0xc7,0x62,0x8d,0xc7,0x62]) in wave
+    for rank in range(16):
+        gap=count=0
+        emitted=[]
+        opportunities=[]
+        for frame in range(900):
+            code5=sectors[(2,3,7)[frame//300]]
+            calls=[code5>>4]+([code5&15] if rank>=p.block(1,0x6df5,1)[0] else [])
+            for gen in calls:
+                if gen!=5: continue
+                opportunities.append(frame)
+                gap-=1
+                if gap>=0: continue
+                count+=1
+                if count%4:
+                    emitted.append((frame,read(56,'p5_entry_y',2)[count&1]))
+                    gap=short
+                else:
+                    gap=long_gap-2*rank
+        period=3*(1+p.block(1,0x71f5,1)[0])+1+p.block(1,0x71ff,1)[0]-2*rank
+        expected=[(opportunities[t],40+p.block(1,(0x720b,0x7207,0x720b)[k],1)[0])
+                  for batch in range(0,len(opportunities),period) for k in range(3)
+                  if (t:=batch+k*(p.block(1,0x71f5,1)[0]+1))<len(opportunities)]
+        assert emitted==expected,('return generator schedule',rank)
+    assert read(56,'p5_shot_delay',16)==p.block(0,0x4ea4,16)
+    fly = code(56,'p5_flyer_step','p5_pose')
+    assert bytes([0xc9,p.block(2,0x9c44,1)[0]]) in fly
+    assert bytes([0x69,p.word(2,0x9c23)]) in fly and bytes([0xe9,p.word(2,0x9c23)]) in fly
+    assert byte(56,'p5_calls_bank',11)==39 and pointer(56,'p5_calls',11)==labels['cr_fire_from_actor']
+    for delay in (p.word(3,0xa03e),p.word(3,0xa047)):
+        assert bytes([0xa9,delay&255,0x8d,0xe1,0x62,0xa9,delay>>8,0x8d,0xe2,0x62]) in code(56,'p5_stop','p5_tick')
+    assert bytes.fromhex('cc c9 62') in code(56,'p5_event','p5_near')
+    assert bytes.fromhex('bd') + struct.pack('<H',labels['p5_flags']) + bytes.fromhex('cd c6 62') in code(56,'p5_reset','p5_stop')
+    gate_step = code(56,'p5_gate_step','p5_spawn_spore')
+    for at in (0xa1f0,0xa1f4):
+        assert bytes([0xa0,p.block(3,at,1)[0]]) in gate_step
+
+    donor,_ = formation(4,11,0x22,1)
+    records = [nes.raw[o] for o in donor['source']['selector']['record_files']]
+    donor_ids=[]
+    for name,attr in (('p4_open_poses',0x22),('p4_flash_poses',0x21)):
+        for idx,record in enumerate(records):
+            asset,img=formation(4,record,attr,1)
+            pixels=opaque(parts(1,'p4_shapes',byte(1,name,idx)),obj)
+            yy,xx=np.nonzero(np.array(img)[:,:,3])
+            assert pixels==set(zip(xx-img.width//2,yy-img.height//2)),asset['id']
+            donor_ids.append(asset['id'])
+    assert len(donor_ids)==16
+    vram_obj = video.sprites_de_la_fase(5)
+    source_poses = p.block(2,0x9c3c,4)
+    for i,pat in enumerate(source_poses):
+        raw=sprite16(vram_obj,pat)
+        expect={(x-8,y-8) for y in range(16) for x in range(16) if raw[16*(x//8)+y] & (128>>(x&7))}
+        pose=parts(56,'p5_shapes',byte(56,'p5_flyer',i))
+        assert opaque([o for o in pose if o[1]&1],obj)|opaque([o for o in pose if not o[1]&1],bg)==expect
+    ray_tiles=read(56,'p5_ray_tiles',5)
+    ray_codes=[p.block(2,0x980a,1)[0]+i for i in range(4)]+[p.block(2,0x9860,1)[0]]
+    for band in range(3):
+        assert [nes_mask[v] for v in ray_tiles]==[msx_tile(band,v) for v in ray_codes]
+    assert op(0x20,'beam_reflection') + op(0x20,'shoot_actors') in code(43,'move_beam','beam_terrain')
+    assert op(0x4c,'p5_reflect_bridge') in read(43,'beam_reflection',16)
+    assert op(0x20,'p5_reflect_hit') in read(63,'p5_reflect_bridge',14)
+    assert pointer(56,'p5_calls',12)==labels['actor_test'] and pointer(56,'p5_calls',13)==labels['kill_actor']
+    assert op(0x20,'p5_ray_dirty') in code(56,'p5_ray_step','p5_ray_dirty')
+    assert [byte(3,'return_exit',r-12) for r in (23,24,25,21,22)]==[21,21,21,19,19]
+    assert op(0x20,'home_handoff_bridge') in code(flow,'cin_enter_next','cin_capture')
+    assert op(0x20,'p5_handoff') in read(3,'home_handoff_bridge',14)
+    route=code(flow,'cin_route','cin_enter_next')
+    direct=bytes.fromhex('c915f004c916d0')
+    prefix=route.index(direct)
+    assert bytes.fromhex('c913f0') in route[prefix:prefix+14]
+    enter_rank=code(1,'p4_reset','p4_field_objects')
+    assert bytes.fromhex('bd6a608d0365bd6c608d3065') in enter_rank
+    leave=code(56,'p5_handoff','p5_ray_step')
+    assert bytes.fromhex('bd6c6069809d6c60bd6a606900c910') in leave
+    assert p.word(1,0x7c4c)==p.word(1,0x7c76)==128
+    assert 22 in cinema['boarding_and_capture_slots']
+    assert [i for fn,i in cinema['theater']['native_routes'] if fn=='theater_capture']==list(range(14))
+    return dict(msx_sha256=p.cart['sha256'],gradius_ii_sha256=nes.row['sha256'],
+                stages=[6,5,4],optional_approach=[6,10,11,5],map_columns=width,terrain_columns=len(terrain_columns),
+                terrain_sha256=sha256(b''.join(terrain_columns)).hexdigest(),checked_background_cells=width*22,
+                sector_bytes=sectors.hex(),return_wave_sectors=[2,7],wave_ranks_checked=16,return_flyer_patterns=list(source_poses),
+                return_gates=[[x,y] for x,y,flag in points if flag],regenerating_columns=pillars,
+                terminal_gate_slots=6,max_simultaneous_gates=3,terminal_ticks=p.word(3,0xa047),
+                return_reopen_ticks=p.block(3,0xa1f4,1)[0],reflected_laser_tiles=ray_codes,
+                opening_gradius_ii_poses=donor_ids,boarding_room=22,theater_capture_outcomes=cinema['theater']['capture_outcomes'],
+                validation='static PRG, CHR, collision and route readback',emulator_run=False)

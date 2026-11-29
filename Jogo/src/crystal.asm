@@ -44,6 +44,8 @@ cr_hi=$6240
 home_rank=$606a
 home_fraction=$606c
 home_arrival=$606e
+home_entry_x=$6070
+home_entry_y=$6072
 cr_mut=$6100
 cr_buffer=$7500
 cr_qcol=$7b00
@@ -123,13 +125,14 @@ cr_reset:
  sta cr_seed
  lda #3
  sta n2_rank
- lda room
- cmp #P6_ROOM
- bne @ordinary
  ldx player
  lda p7_ret,x
  beq @ordinary
+ ldy room
+ cpy #P6_ROOM
+ bne @side_rank
  sta cr_return
+@side_rank:
  lda home_rank,x
  sta n2_rank
  lda home_fraction,x
@@ -1956,12 +1959,18 @@ cr_load_return:
  rts
 
 cr_place_ship:
- lda room
- cmp #P6_ROOM
- bne @done
  ldx player
  lda p7_ret,x
  beq @done
+ lda room
+ cmp #P4_ROOM
+ beq @planet
+ cmp #P5_ROOM
+ beq @planet
+ cmp #P5_ROOM+1
+ beq @forget
+ cmp #P6_ROOM
+ bne @done
  lda home_arrival,x
  beq @retry
  ; $BAD0 centers both ships and $5D80 resets their option trails.
@@ -1969,6 +1978,18 @@ cr_place_ship:
  lda #CR_HOME_X
  ldy #CR_HOME_Y
  bne @place
+@planet:
+ lda home_arrival,x
+ cmp #2
+ bne @forget
+ lda #0
+ sta home_arrival,x
+ lda home_entry_x,x
+ ldy home_entry_y,x
+ jmp @place
+@forget:
+ lda #0
+ sta home_arrival,x
 @retry:
  lda #CR_RETRY_X
  ldy #CR_RETRY_Y
@@ -1979,13 +2000,22 @@ cr_place_ship:
  rts
 
 cr_return_loss:
+ ldy #4
  lda room
+ cmp #P4_ROOM
+ bne @later
+ iny
+ bne @ordinary
+@later:
+ cmp #P5_ROOM
+ beq @ordinary
  cmp #P6_ROOM
  bne @done
+@ordinary:
  ldx player
  lda p7_ret,x
  beq @done
- lda #4
+ tya
  sta home_rank,x
  lda n2_rankfrac
  sta home_fraction,x

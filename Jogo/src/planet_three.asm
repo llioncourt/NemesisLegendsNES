@@ -63,6 +63,16 @@ p3_move_call:
  ldy #PLANET_BANK
  jmp p3_call
 p3_fire_call:
+ ldy room
+ cpy #P5_ROOM
+ bne @ordinary
+ lda #<cr_fire_from_actor
+ sta p3_target
+ lda #>cr_fire_from_actor
+ sta p3_target+1
+ ldy #P6_BANK
+ jmp p3_call
+@ordinary:
  pha
  lda #<n2_aim
  sta p3_target
@@ -335,7 +345,7 @@ p3_opening:
  sta n2_link,x
  lda #6
  sta n2_open_gap
- lda #9
+ lda #16
  sta n2_clock,x
  dec n2_open_left
 @done:
@@ -574,6 +584,7 @@ p3_fighter:
  lda enemy_y,x
  cmp n2_home,x
  bcc @down
+ beq @down
  lda s2_vyfrac,x
  sec
  sbc #$70

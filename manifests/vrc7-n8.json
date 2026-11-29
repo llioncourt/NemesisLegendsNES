@@ -2,15 +2,25 @@
   "target": "EverDrive N8 original",
   "mapper": 85,
   "bytes": 786448,
-  "sha256": "fcb5fb7284f0515183d398d2a140a037bc7871fea503442ee4247f10c34fe9b1",
+  "sha256": "693dc6c87a89e12e6ffc7ef033881a850578ff4b6626e141d19af8fd875340ba",
   "game": "Nemesis 2",
   "leg": "return",
-  "stage": 6,
+  "stage": 5,
   "source_roms": {
     "Nemesis 2 (MSX)": "227113f94d9900cb48d2f9e88627224dd8cc3d9504614a01e94cf6b23ba508dc",
     "Gradius II (Famicom)": "0f0990bb5410ce292c1e1d0836d3aa8f7aaf415e568bf52acfc3b4a4a27e5701"
   },
   "validation": "Static cartridge readback",
-  "terrain_columns": 352,
-  "published_rom_path": "Jogo/build/Nemesis_Legends_VRC7_N8.nes"
+  "terrain_columns": 288,
+  "published_rom_path": "Jogo/build/Nemesis_Legends_VRC7_N8.nes",
+  "verified_columns": 448,
+  "return_gate_columns": [
+    300,
+    332
+  ],
+  "return_wave_sectors": [
+    2,
+    7
+  ],
+  "terminal_ticks": 900
 }

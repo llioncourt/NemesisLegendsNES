@@ -19,7 +19,7 @@ from stage4 import compile_stage4, descriptors
 from planet_one import compile_planet
 from packed_fields import packed_room, encode as pack_field_chunk, cartridge_column
 from planet_six import compile_crystals, verify_crystals
-from homebound_audit import verify_homebound
+from homebound_audit import verify_homebound, verify_return_five
 from planet_seven import compile_seven, verify_seven
 from planet_five import compile_fifth_planet, verify_fifth_planet
 from planet_four import compile_factory, factory_boss_art, verify_factory
@@ -744,6 +744,7 @@ def main():
         report["nemesis2_cutscenes"]=verify_cinema(rom,labels,5+len(data.pages),cinema_proof,next_worlds,requests)
         report["nemesis2_return_six"]=verify_homebound(rom,labels,rooms[23],turret_pose,turret_ids,
             report["nemesis2_cutscenes"],5+len(data.pages))
+        report["nemesis2_return_five"]=verify_return_five(rom,labels,rooms[21],report["nemesis2_cutscenes"],11+len(data.pages))
         report["stage8_audit"]=verify_eighth(rom,labels,5+len(data.pages))
         for name,content in [("Nemesis_Legends_VRC7_N8.nes",rom),("verificacao.json",json.dumps(report,ensure_ascii=False,indent=2).encode("utf-8"))]:
             tmpfile=temp/name; tmpfile.write_bytes(content);os.replace(tmpfile,output/name)
