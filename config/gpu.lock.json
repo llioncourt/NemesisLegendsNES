@@ -1,0 +1,26 @@
+[
+ {
+  "path": "vendor/nvrtc/EULA.txt",
+  "sha256": "e2c71babfd18a8e69542dd7e9ca018f9caa438094001a58e6bc4d8c999bf0d07",
+  "bytes": 63021,
+  "preparation_source": "NVIDIA CUDA Toolkit 12.8 / Windows x64"
+ },
+ {
+  "path": "vendor/nvrtc/LICENSE",
+  "sha256": "e2c71babfd18a8e69542dd7e9ca018f9caa438094001a58e6bc4d8c999bf0d07",
+  "bytes": 63021,
+  "preparation_source": "NVIDIA CUDA Toolkit 12.8 / Windows x64"
+ },
+ {
+  "path": "vendor/nvrtc/nvrtc-builtins64_128.dll",
+  "sha256": "a7afa2a40cbd3f922a33d8bf71c13cb26ca707c7016a9bc5fcde36759ba668f5",
+  "bytes": 6356480,
+  "preparation_source": "NVIDIA CUDA Toolkit 12.8 / Windows x64"
+ },
+ {
+  "path": "vendor/nvrtc/nvrtc64_120_0.dll",
+  "sha256": "02d2d7ef4690bf1a55dda1d3ac94c86ce8d16920071c87bcd3e70e94ef346e93",
+  "bytes": 86728192,
+  "preparation_source": "NVIDIA CUDA Toolkit 12.8 / Windows x64"
+ }
+]

@@ -1,152 +1,93 @@
-# Nemesis Legends - CP0026: Phase 5, the MSX-only music arranged for APU and MMC5
+# Acervo de engenharia reversa MSX e NES
 
-**WIP / playable partial NES/Famicom MMC5 native port, not the completed saga.**
+O [Nemesis Legends para EverDrive N8](Jogo/build/Nemesis_Legends_VRC7_N8.nes), o [manual do jogo](Jogo/LEIA-ME.md) e as [versões de *Beginning Of The History*](Jogo/Audio/Beginning%20Of%20The%20History/) estão na pasta `Jogo`.
 
-The owner's scope of 2026-10-28 is in `docs/DECISIONS.md`: ten phases (extract,
-compare and choose, consistency, Gradius II Famicom art direction, complete the
-missing assets, graphics QA, rebuild the stages, chronological campaign with
-cutscenes, QoL and cheat menu, playable ROM), Salamander (Famicom) player ships,
-NES music where it exists and APU + MMC5 arrangements where it does not.
+A [lista ativa do NES](BaseNES/Manifest/roms.json) contém Gradius — EUA, Life Force — EUA (edição original) e Gradius II — Japão. A [comparação regional de sprites](Comparacao/sprites-regionais-nes.json) registra as fichas, as imagens e os endereços das diferenças. Para repetir essa conferência, execute `.\vendor\python\python.exe tools/comparar_sprites_regionais.py`.
 
-## CP0016: chapters advance map to map
+Abra o [inventário dos assets remontados diretamente das ROMs](Comparacao/assets-da-rom.html). A [lista por cartucho e revisão](Comparacao/assets-da-rom.csv) e a [comparação MSX × NES](Comparacao/assets-em-comum.csv) acompanham a galeria.
 
-The campaign module now drives chapters 2-4 from map to map (scroll end, return
-trip, scene requests), with a scene placeholder screen until the real cutscenes
-exist. The Nemesis asset bible (60 objects) is part of the repository. Read
-`docs/NATIVE_RUNTIME_CP0016.md`.
+Para reproduzir a extração direta, execute `.\vendor\python\python.exe tools/extrair_assets_rom.py` nesta pasta.
 
-The product goal is unchanged: **one continuous chronological campaign**
-**Nemesis → Nemesis 2 → Salamander → Nemesis 3**, preserving *all* source stages,
-mechanics, bosses, secrets, story, music, endings and cutscenes. This is **not** a
-four-ROM launcher, a framebuffer playback tool or an isolated prototype.
+## Análises anteriores
 
-## CP0015: Nemesis 3 maps join the ROM
+Abra [o relatório interativo](Comparacao/relatorio.html) em um navegador local. A [versão em Markdown](Comparacao/relatorio.md) permite ler os resultados e suas limitações sem JavaScript. O estado da investigação, as divergências e a origem de cada resultado estão na [auditoria](Comparacao/auditoria.md).
 
-Eleven Nemesis 3 maps are converted and loadable through the cheat menu (GAME
-NEMESIS3), and the Nemesis 2 descriptors now use the source map limits and
-checkpoints. Read `docs/NATIVE_RUNTIME_CP0015.md`.
+As [ondas de inimigos e as 42 páginas de borda](Comparacao/ondas-e-paginas.html) têm busca por edição, fase e condição de captura. Cada registro de onda contém a posição na ROM, o resultado em dois núcleos 6502 e as linhas do traço da partida. As duas primeiras arenas de Salamander e a ave de fogo de Gradius II têm imagens pareadas do controle e do bloqueio de uma única alocação. [NES → MSX](Comparacao/ondas-por-registro.csv) · [MSX → NES](Comparacao/ondas-msx-para-nes.csv)
 
-## CP0014: the four-game board and Nemesis 2 maps in the ROM
+O atlas registra quatro blocos de 1 KiB de padrões de fundo e os 16 códigos de paleta da PPU no mesmo instante de cada captura de borda. A coluna de condição permite filtrar leituras com o índice original e leituras com a entrada selecionada no leitor nativo. O traço conserva o índice anterior, o endereço da ordem, o quadro, a linha de varredura e o banco físico. Nas páginas selecionadas, a exibição pelo percurso ordinário continua em aberto. [Evidência por página](Comparacao/paginas-de-borda.json)
 
-The cartridge is now MMC5 with 512 KiB PRG and 256 KiB CHR-ROM, kernel and
-boot in the last two banks, and a bank map reserved per chapter. All twelve
-Nemesis 2 maps are converted into native descriptors (terrain, palettes,
-hardware sprites), live in banks 14-27 with their CHR in banks 25-38, and load
-and scroll through the cheat menu (GAME NEMESIS2) with zero missed NMIs.
-This is structural integration only: no Nemesis 2 enemies, bosses, weapons,
-events, endings or music yet. Read `docs/NATIVE_RUNTIME_CP0014.md`.
+Cada registro de onda remete aos bytes no cartucho, ao gatilho durante a partida quando observado e a dois ensaios de ocupação dos slots. A coluna de comando identifica o descritor do roteiro. O campo de tipo de cada membro registra o valor efetivamente gravado pelo alocador. Na matriz de ondas, uma formação completa exige os tipos e a contagem esperados em uma única ativação. No alinhamento entre edições, cada par do mesmo jogo tem âncoras presentes em todos os alinhamentos máximos. Os deslocamentos de posição são confrontados tanto nos bytes de origem quanto nos slots. O ensaio da guarda segmentada acompanha a arena da sexta fase de Salamander pelos quadros de controle e de bloqueio. [Alinhamentos regionais](Comparacao/ondas-regionais.json) · [Guarda da fortaleza](Comparacao/guarda-da-fortaleza.json) · [Leitores e auditoria](tools/audit_wave_evidence.py)
 
-## CP0013: Silicon Forge cheat menu and the four-game inventories
+## Reproduzir em Windows x64
 
-Konami Code on the title or while paused opens the cheat menu (invincibility,
-infinite lives, stage and checkpoint select, weapons, speed, pace, sound test,
-warp to the end zone, restart, debug row), all through the real loaders.
-Stage logic now lives in a banked STAGECODE bank. Reproducible extractors now
-cover all four MSX games and the six NES references; `tools/asset_manifest.py`
-produces the universal asset manifest (1727 resource records, six independent
-states), `tools/compare_msx_nes.py` the MSX x NES silhouette matrix,
-`tools/storyboard.py` the master storyboard and `tools/budget.py` the memory
-budget. Read `docs/NATIVE_RUNTIME_CP0013.md`, `docs/ASSET_COVERAGE.md`,
-`docs/STORYBOARD.md`, `docs/MSX_NES_MATRIX.md` and `docs/BUDGET.md`.
+Os mapas de Gradius II, Salamander e Life Force estão no [atlas por página](Comparacao/atlas-fases.html). Cada fase inclui o PNG integral, as tabelas da ROM, a matriz de colisões, os eventos de rolagem e os resultados da execução independente das rotinas 6502. A [comparação de revisões](Comparacao/terreno-regional.json) indica em quais páginas os índices de tile e os seletores de paleta divergem. Em Gradius II, os bytes de ordem posteriores ao último evento têm uma imagem separada. A coluna de página dos arquivos usa índice inicial zero. No primeiro Gradius, a câmera para exatamente em 3.072 pixels na última página da fortaleza. A captura desse instante verificou 41 blocos completos por edição.
 
-## CP0012: stage 4 plays through to stage 5 (tested in a native NES emulator)
+Os [recortes entre plataformas](Comparacao/fases-identificadas.html) ligam cada revisão ao mapa e aos seus marcos. Em Gradius de MSX, a captura registra os desvios de bônus e o limite real do percurso observado nas 12 fases. Os arquivos originais de montagem por tabela continuam em Stages/Maps. A pasta percursos traz as grades até a transição observada. Os mapas das operações 1 e 4 de Nemesis 3 têm uma sequência temporal de VDP e coordenadas de rolagem. A captura conserva a entrada natural pela fase anterior e o ensaio assistido dos chefes. Na quarta operação, os registros signals.tsv e gates.tsv identificam as chamadas à rotina de saída e os ajustes do contador entre os quatro encontros. As fontes de Salamander também guardam a leitura japonesa por glifo e a tradução editorial em português.
 
-Stage 4 no longer halts at world `$0128`. Its original end sequence is ported
-from the Z80 source (`final_de_la_fase_4`, p01:$6E15): the ceiling eruption at
-`$0128`, the five-piece tower at `$0171`, the "boss 5" piece spawner once the
-scroll stops at `$019F`, the scroll release to `$01C0`, the Big Core and the
-transition to stage 5. Two source enemy types were also ported: type `$0A`
-(stage 3/4/5 opening waves) and a faithful type 6 hopper; both previously
-parked on screen and could block every boss wait. The assisted route (QA
-invulnerability only) reaches stage 5 with zero missed NMIs inside stage 4.
-Read `docs/NATIVE_RUNTIME_CP0012.md` and `reports/cp0012/stage_four_integration.json`.
-Stage 5 onward is still not playable; the other three games remain WIP.
+O [atlas de Gradius](Comparacao/gradius-nes.html) permite navegar pelas 28 fases por edição. O diretório Stages/Maps de cada Gradius de NES inclui uma pasta camera com os mapas coloridos por página, a referência a cada quadro de jogo e as verificações na PPU. As sete fases de Gradius de NES em cada uma das quatro edições têm registros de câmera por quadro e da mudança para a fase seguinte em Stages/Events. O [estudo dos tentáculos](Comparacao/fases-identificadas.html) relaciona a sexta fase de MSX com a quinta do NES. As fichas em Entities/Enemies indicam onde o Z80 desenha os caracteres e onde o 6502 compõe e testa os segmentos no OAM.
 
-## CP0009 gameplay speed hotfix (tested in a native NES emulator)
+A [tela de título japonesa de Gradius](BaseNES/Graphics/UI/nes-gradius-b0634c4779b3a289/gradius/titulo-com-menu.png) conserva o placar e o menu recompostos das duas tabelas. A pasta Text/Original de cada edição contém os 39 pacotes de vídeo e seus letreiros. O autoteste acionado por A e B tem a tela e as somas de PRG e CHR em HiddenContent e Validation.
 
-The user's CP0008 capture revealed an unforgiving opening pace, repeated opening
-waves, a black starfield and a provisional text-only HUD. The real MSX source
-rotates E062 once per frame and advances a column every eight frames; the port
-was not double-ticking. Accelerating all scrolling would worsen fidelity.
+A [viagem de Nemesis 2 de MSX](BaseMSX/Stages/Events/msx-gradius2-227113f94d9900cb/viagem.json) reúne os percursos das 12 áreas, o sentido de retorno, as entradas musicais por coluna e o ensaio independente no Z80 do openMSX.
 
-The 60Hz video/APU now supports controller-selectable gameplay speed:
+O [catálogo musical](Comparacao/catalogo-musical.csv) remete aos FLAC, MIDI e registradores dos cartuchos. A [comparação direta dos drivers](Comparacao/musica-dos-cartuchos.json) conserva a janela melódica e o canal em cada edição. Cada ficha em `BaseNES/Audio/Instruments` identifica o rastreio do Mesen e o resultado de sua comparação com a CPU isolada. Os [ensaios de APU em placa de diagnóstico](Comparacao/placa-de-audio-nes.json) conservam os dez confrontos adicionais. A CPU carrega o comando com a instrução original e o leitor aguarda o vblank da PPU entre as chamadas. O auditor reabre as tabelas e a memória do driver em todos os endereços consultados. Os [créditos de Gradius II](BaseNES/Text/Original/nes-gradius2-0f0990bb5410ce29/creditos/cartoes.json) incluem os tiles da ROM e as imagens verificadas.
 
-* **30 logical FPS (default):** deliberately slower accessibility mode.
-* **40 logical FPS:** intermediate.
-* **60 logical FPS:** original-runtime reference, used for source tests.
 
-Press **SELECT** during play or pause to cycle `30 -> 40 -> 60 -> 30`.
-HUD shows `SPD:30`, `SPD:40` or `SPD:60`. Music and video remain 60Hz; input
-edges for A power-up are preserved across skipped simulation frames.
+Execute no diretório deste arquivo, com espaço para as ROMs, as ferramentas, as capturas e os artefatos gerados.
 
-Measured unassisted first collision with the stationary ship: **116 video
-frames at 60Hz** versus **242 at 30Hz**, on the pinned FCEUmm core.
-The graphics still require source-frame comparison and the original power
-bar; this does not complete later levels or the four chapters.
-
-Read `docs/NATIVE_PACING_CP0009.md` and `reports/cp0009/pacing_tests.json`.
-
-## Earlier CP0008 gameplay retained
-
-- Custom scenic title, ascending dark menu, real Gradius II Famicom font,
-  START GAME / OPTIONS, sound toggle and native 6502 MMC5 runtime.
-- Nemesis stage 1 main route, source-derived enemies and bosses, weapons, death,
-  checkpoints and transfer to stage 2 (preserved from CP0007).
-- Nemesis stage 2: six MSX rock-wall triggers (five rocks per trigger, subject
-  to the original 12-slot actor pool), three growth frames, original target
-  at world $0190 / Y=$88, normal 900-frame rock rain at $01CF, Big Core at
-  $01DF and actual stage-3 entry. The bonus route freezes for 64 frames on
-  target collision, enters original bonus stage 9, scrolls its original
-  landscape, and returns to stage 3 when the source distance marker is met.
-  The original player/enemy shoot-to-free-slots behavior is **not altered**
-  to make assisted tests artificially succeed.
-
-The stage-two native module is `src/native_stage2.s`. The original source ROM
-is the authority: `third_party/antxiko__Nemesis-disassembly` and the
-hash-checked private cartridge. See `docs/NATIVE_RUNTIME_CP0008.md`.
-
-## Evidence and limitations
-
-On the *unmodified FCEUmm core* with **explicit player invulnerability** (no
-manual stage/timer/boss-health/rock progression injection), both paths were
-executed from the real first-stage beginning:
-
-- Normal stage 2 → 3: 6 wall triggers, 74 source rock requests, 900 simulated
-  rain frames, Big Core and source timeout, **0 missed NMIs**.
-- Secret stage 2 → bonus 9 → 3: player actually touches the target; the
-  source 64-frame freeze and scroll through stage 9 are observed, **0 missed
-  NMIs**. This is a branch/progression test, not proof that optional areas
-  have complete enemies or polished source visuals.
-
-**Stage 3 and subsequent stages are not complete**, and Nemesis 2, Salamander,
-Nemesis 3, cutscenes, final chapter transitions, full NSF score and the final
-Konami Code / Silicon Forge cheat menu are not yet integrated. The current
-sprite palette reduction is provisional. Full-campaign and real-hardware
-certification have **not** occurred. Read coverage facts in
-`manifests/content_coverage.json`, not the title art or ROM size.
-
-## Build and tests
-
-The private package is rooted in `Nemesis_Legends_CP0001` (do not rename):
-
-```text
-python tools/checkpoint.py verify
-python tools/checkpoint.py build
-python tools/checkpoint.py test
-python tools/checkpoint.py sources
+```powershell
+.\Reproduzir.cmd --verify
+.\Reproduzir.cmd --jobs 4
 ```
 
-`BUILD.cmd` and `VERIFY.cmd` provide Windows entry points after installing
-platform-native cc65; paths with spaces are supported. The bundled Linux
-compiler/core are for Linux x64 only. No online downloads are required for
-local recovery. See `docs/BUILD_AND_TEST.md`.
+O primeiro comando relê os arquivos dos manifestos das duas bases, valida as somas SHA-256 e executa a auditoria independente. O segundo executa as etapas pendentes segundo os hashes de entradas e saídas em [etapas.json](checkpoints/etapas.json). O número de trabalhos controla o paralelismo das etapas que o aceitam. O alinhamento de terreno usa CUDA quando há uma GPU NVIDIA compatível e usa CPU nos demais ambientes. A distribuição inclui o compilador NVRTC, o código do kernel e os respectivos hashes em [gpu.lock.json](config/gpu.lock.json). A variável NEMESIS_COMPUTE aceita cpu, cuda ou auto. O programa [verify_acceleration.py](tools/verify_acceleration.py) compara as matrizes completas calculadas pelos dois caminhos. [Documentação da CUDA Driver API](https://docs.nvidia.com/cuda/cuda-driver-api/group__CUDA__EXEC.html)
 
-## Distribution
+Para reconstruir em uma pasta nova, crie uma cópia de trabalho com o comando abaixo e execute o segundo comando dentro dela. A pasta de destino deve estar vazia para proteger arquivos existentes. O material de entrada acompanha a cópia.
 
-This public repository contains authored source, tools, tests and measured
-summaries. The user's original commercial MSX/NES ROMs, source-derived graphics
-and commercial audio are **private recovery material**, not published here.
-Public Silicon Forge game releases use **IPS patches only**. The private ROM
-in the user package is for authorized local testing, not the public release.
+```powershell
+.\Reproduzir.cmd --fresh D:\ReproducaoNemesis
+D:\ReproducaoNemesis\Reproduzir.cmd --jobs 4
+```
 
-Current checkpoint: **CP0026**. No `Nemesis_Legends_NES_Final.nes` exists.
+Após as duas execuções, o comando abaixo compara os registros do banco pela chave primária e o SHA-256 dos arquivos de ambas as bases. O resultado fica em `checkpoints/segunda-construcao.md`, e o JSON correspondente traz os caminhos e as divergências.
+
+```powershell
+.\vendor\python\python.exe tools\compare_builds.py D:\ReproducaoNemesis
+```
+
+A distribuição contém CPython, bibliotecas Python, Mesen, openMSX com C-BIOS, SJAsmPlus, FFmpeg e Nestopia. As revisões das ferramentas e os binários nativos têm hashes nos arquivos [dependencies.lock.json](config/dependencies.lock.json) e [native.lock.json](config/native.lock.json). O preparo original de downloads está em [bootstrap.py](tools/bootstrap.py). A execução com as entradas fornecidas funciona sem acesso ao NAS ou à internet. As ROMs de trabalho são cópias byte a byte e os ZIPs NES também estão preservados. Os ensaios de seleção de fase atuam em RAM ou no estado transitório do emulador.
+
+## Estrutura
+
+- [BaseMSX](BaseMSX/Manifest/roms.json) e [BaseNES](BaseNES/Manifest/roms.json) têm a mesma árvore por categoria. As revisões recebem IDs derivados de SHA-256. A associação entre ID, jogo, região, mapper, arquivo e origem fica nos manifestos.
+- Em cada base, os subdiretórios de Validation contêm capturas de partida, RAM, memória de vídeo, registros, scripts de estímulo e ensaios por fase. Em cada ROM NES, os arquivos de áudio APU têm registros ordenados de sete bytes, com quadro de 32 bits, endereço de 16 bits e valor de oito bits, little-endian. Os ensaios contínuos documentam seu formato binário, entradas e registradores em capture.json.
+- Stages/Maps contém a imagem e a grade comprimida em JSON por mapa decodificado. Nos percursos contínuos, gameplay.png acompanha a área visitada e nametables.png mostra os trechos de fundo reconstituídos da PPU e confirmados pela saída de vídeo. Os dois arquivos usam as mesmas coordenadas de câmera. Deslocamentos da captura são registrados em camera.json.gz.
+- ReverseEngineering contém os bancos e suas listagens. As listagens MSX têm verificações binárias por banco. No NES, o CDL distingue bytes executados, dados lidos e bytes sem marca nas execuções feitas. Os bancos preservam os bytes físicos inclusive onde a interpretação continua aberta.
+- Cada base guarda os hashes de seus arquivos e o catálogo por revisão em Manifest. Os arquivos JSON do manifesto de arquivos excluem a própria lista para evitar autorreferência.
+- [Comparacao](Comparacao/relatorio.md) guarda matrizes por sentido, evidência relacional, índices de semelhança, catálogos, relatórios e a base SQLite. Um grupo de relação pode ter vários IDs em cada lado. A coluna layer identifica conteúdo semântico, observação, primitiva técnica ou referência auxiliar.
+- Em logs ficam as saídas dos extratores e em checkpoints ficam as assinaturas das etapas e as repetições de controle. As trilhas MIDI são aproximações tonais. Os registros brutos e o áudio PCM permitem examinar detalhes que o MIDI não representa.
+
+## Consultar o banco
+
+O banco contém as tabelas rom, element, relation, member, evidence, assessment e candidate. A visão matrix expõe o sentido, a classificação e os arquivos associados. A consulta abaixo lista as contrapartes de áudio por revisão. A tabela candidate guarda os pares sugeridos, o método, a pontuação e as medições originais. O código de classificação UNCERTAIN abrange hipóteses abertas.
+
+```sql
+SELECT g.id, a.name AS nome_msx, b.name AS nome_nes, g.classification
+FROM relation AS g
+JOIN member AS ma ON ma.relation_id = g.id AND ma.side = 'MSX'
+JOIN member AS mb ON mb.relation_id = g.id AND mb.side = 'NES'
+JOIN element AS a ON a.id = ma.element_id
+JOIN element AS b ON b.id = mb.element_id
+WHERE a.category = 'áudio'
+ORDER BY g.id, b.rom_id;
+```
+
+O campo detail_json da tabela evidence traz os quadros e canais da comparação. A confiança é uma avaliação técnica ligada aos testes documentados. As porcentagens do relatório usam IDs por revisão ou uniões de endereços físicos conforme o indicador.
+
+## Referências técnicas
+
+As anotações e os decodificadores MSX usados como ponto de partida são rastreáveis a quatro repositórios fixados por commit. A remontagem foi realizada sobre as ROMs do acervo com o montador incluído. [Nemesis](https://github.com/antxiko/Nemesis-disassembly) · [Nemesis 2](https://github.com/antxiko/Nemesis2-disassembly) · [Nemesis 3](https://github.com/antxiko/Nemesis3-disassembly) · [Salamander](https://github.com/antxiko/Salamander-disassembly)
+
+O decodificador de terreno e ondas CNROM usa referências de formato e procura os leitores em cada revisão real. Os registros empregados na seleção de fase japonesa foram confrontados com os rastros e as músicas de execução. [Mixup](https://github.com/Fabulu/Mixup) · [Ensaio original de RAM de Salamander, Famicom](https://wikiwiki.jp/nnnes1/%E6%B2%99%E7%BE%85%E6%9B%BC%E8%9B%87)
+
+Os arquivos brutos, as gravações de driver e os jogos originais permanecem as referências primárias do projeto. [API Lua do Mesen](https://github.com/SourMesen/Mesen2/blob/2.1.1/UI/Debugger/Documentation/LuaDocumentation.json) · [Comandos do openMSX](https://openmsx.org/manual/commands.html)

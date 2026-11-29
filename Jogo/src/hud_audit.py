@@ -1,0 +1,159 @@
+"""Read the opening field, ship and both HUD rows directly from the assembled cartridge."""
+import struct
+
+import numpy as np
+from PIL import Image
+from assets import RGB, tiles_nes
+from hud import hud_source
+
+
+def verify_opening(rom, labels, end_bank, out):
+    chr_start=16+rom[4]*16384
+    def data(bank,address,count):
+        offset=16+bank*8192+(address&8191)
+        return rom[offset:offset+count]
+    def read(bank,name,count):
+        return data(bank,labels[name],count)
+    def directory(name,count=1):
+        return read(3,name,count)
+    def patterns(pages):
+        return b"".join(rom[chr_start+p*1024:chr_start+(p+1)*1024] for p in pages)
+    def jsr(name):
+        return b"\x20"+struct.pack("<H",labels[name])
+
+    nmi_vector, _, irq_vector = struct.unpack_from("<3H",rom,chr_start-6)
+    for vector, handler in ((nmi_vector,"game_nmi"), (irq_vector,"hud_irq")):
+        jump = b"\x4c" + struct.pack("<H",labels[handler])
+        if data(4,vector,3) != jump:
+            raise ValueError(("Field interrupt vector",handler))
+    # The upload must not race a pending IRQ that writes PPUCTRL or an NMI
+    # that arms the timer. PLP restores the caller's interrupt mask.
+    blank = bytes.fromhex("0878 a900 8d0020 8d0120 8d00f0 8df507 8510 2c0220 2860")
+    if read(3,"blank_field",len(blank)) != blank:
+        raise ValueError("Field split is not disarmed before loading graphics")
+    irq=read(4,"hud_irq",labels["arm_hud"]-labels["hud_irq"])
+    # Decode instruction boundaries, so an operand cannot pass a write check.
+    # Disallow indirect stores or calls out of the raster handler.
+    lengths={0x48:1,0x8a:1,0xba:1,0xbd:3,0x29:2,0xd0:2,0x30:2,0xad:3,
+             0xa9:2,0x8d:3,0xf0:2,0x4c:3,0x68:1,0xaa:1,0x40:1}
+    lengths.update({0xc9:2,0x18:1,0x69:2})
+    writes=[];pc=0
+    while pc<len(irq):
+        op=irq[pc]
+        if op not in lengths:raise ValueError(("Unaccounted flight IRQ instruction",hex(op)))
+        if op==0x8d:writes.append(int.from_bytes(irq[pc+1:pc+3],"little"))
+        pc+=lengths[op]
+    if writes!=[0xf000,0x7f5,0x2000,0x2005,0x2005,0xb010,0x4010] or irq[-1]!=0x40:
+        raise ValueError("Flight IRQ can change field graphics, vertical address or sprite visibility")
+    split=irq.index(bytes.fromhex("ade907c9"))
+    fifth_page=irq[split+4]
+    common=read(3,"room_chr",1)[0]+3
+    tail=bytes((0xa9,common,0x8d,0x10,0xb0))
+    if irq[split+5:split+8]!=bytes((0xf0,4,0xc9)) or irq[split+9]!=0xd0 or irq[split+11:split+11+len(tail)]!=tail or irq[split+11+irq[split+10]:][:4]!=bytes.fromhex("68aa6840"):
+        raise ValueError("A field CHR restore may run only at the planet-five HUD split")
+    if bytes.fromhex("a9a08d0020a9008d05208d0520") not in irq:
+        raise ValueError("The HUD split must only reset horizontal scroll on the current raster line")
+    arm=read(4,"arm_hud",labels["prepare_meter"]-labels["arm_hud"])
+    if bytes.fromhex("ade3070de507d0") not in arm or not arm.endswith(bytes.fromhex("a9008d00f08df50760")):
+        raise ValueError("The origin of a stationary field must not arm the raster IRQ")
+    if bytes.fromhex("aee907e0")+bytes([fifth_page,0xf0]) not in arm:
+        raise ValueError("The fifth planet needs its graphics split even with a stationary camera")
+    enter=read(4,"enter_room",labels["read_column"]-labels["enter_room"])
+    preload=read(4,"preload_meter",labels["paint_meter"]-labels["preload_meter"])
+    enable = bytes.fromhex("a52909a08d00205860")
+    capture = jsr("draw_all") + jsr("preload_meter")
+    if not enter.startswith(jsr("blank_field")) or not enter.endswith(enable) or capture not in enter:
+        raise ValueError("Room must upload both rows under forced blank before enabling NMI")
+    nmi=read(4,"game_nmi",labels["game_rti"]-labels["game_nmi"])
+    if jsr("arm_hud") not in nmi or bytes.fromhex("8d0320a5e58d1440") not in nmi or bytes.fromhex("a91e8d0120") not in nmi:
+        raise ValueError("The first field must publish OAM with background and sprites enabled")
+    if not preload.startswith(bytes.fromhex("2c0220a9208d0020")+jsr("meter_strip")+jsr("meter_digits")):
+        raise ValueError("Both HUD rows must be ready before rendering starts")
+    fixed_bank=rom[4]*2-1
+    entry=read(fixed_bank,'live_enter',labels['live_music']-labels['live_enter'])
+    if jsr('draw_all') not in entry or jsr('blank_field') in entry:
+        raise ValueError('The arena must preserve the live HUD and prepare the pilot OAM')
+
+    glyph_ids=read(end_bank+1,"hud_glyph_ids",71)
+    reference=hud_source()[0]
+    room_pages=directory("room_chr",labels["room_sequence_lo"]-labels["room_sequence_bank"])
+    big_pages=read(end_bank+1,"big_pages",4)
+    core_pages=directory("core_chr_pages",40)
+    tails=directory("room_tail",len(room_pages))
+    maps=[[p,tails[i]+1,tails[i]+2,common] for i,p in enumerate(room_pages)]+[[p,*range(big_pages[0]+1,big_pages[0]+4)] for p in big_pages]
+    maps.extend([p,p+1,p+2,directory("dissolve_hud",1)[0]] for p in directory("dissolve_chr",16))
+    maps.extend(core_pages[i:i+4] for i in range(0,len(core_pages),4))
+    for pages in maps:
+        table=patterns(pages)
+        for i,physical in enumerate(glyph_ids):
+            if table[physical*16:physical*16+16]!=reference[i*16:i*16+16]:
+                raise ValueError(("Changed HUD glyph in a gameplay CHR set",i,pages))
+    if glyph_ids[0]!=0 or set(glyph_ids[1:])!=set(range(192,256)):
+        raise ValueError("HUD tile IDs overlap the field")
+    translate=b"\xb9"+struct.pack("<H",labels["hud_glyph_ids"])
+    if read(end_bank+1,"build_meter",labels["hud_bcd"]-labels["build_meter"]).count(translate)!=2:
+        raise ValueError("Native meter/score buffers must both translate logical glyph IDs")
+
+    # Decode the first 32 columns by the two banked lookups used at live entry.
+    nt=np.zeros((30,32),np.uint8)
+    attr=np.zeros(64,np.uint8)
+    seq=directory("room_sequence_lo")[0]+256*directory("room_sequence_hi")[0]
+    seqbank=directory("room_sequence_bank")[0]
+    for x in range(32):
+        record,bank=data(seqbank,seq+2*x,2)
+        column=data(bank,0xc000+record*32,32)
+        nt[4:26,x]=np.frombuffer(column[:22],np.uint8)
+        if x%4==0:attr[8+x//4:56:8]=np.frombuffer(column[25:31],np.uint8)
+    attr[56:]=255
+    colors=np.frombuffer(read(end_bank+6,"room_palettes",16),np.uint8)
+    tiles=tiles_nes(patterns(maps[0]))
+    stars={}
+    for y,x in zip(*np.nonzero(nt)):
+        mask=colors[4*((int(attr[(y//4)*8+x//4])>>((y&2)*2+(x&2)))&3)+tiles[nt[y,x]]]!=15
+        if int(mask.sum())!=1 or int(x) in stars:raise ValueError(("Opening star became a HUD tile",x,y))
+        sy,sx=map(int,np.argwhere(mask)[0])
+        stars[int(x)]=(8*int(x)+sx,8*int(y)+sy)
+    if len(stars)!=32:raise ValueError("Opening star field")
+
+    # Read the actual upload addresses and lengths from the two NES routines.
+    stats=bytearray(28)
+    stats[0]=59;stats[2]=52;stats[6:8]=bytes([50,60]);stats[18:20]=bytes([61,62])
+    stats[9:16]=bytes([49])*7;stats[21:28]=bytes([49])*7
+    for name,logical,expected in (("meter_strip",range(1,25),0x2384),("meter_digits",stats,0x23a2)):
+        fn=read(4,name,25)
+        if fn[0]!=0xa9 or fn[2:6]!=bytes.fromhex("8d0620a9") or fn[7:12]!=bytes.fromhex("8d0620a200") or fn[19:21]!=bytes([0xe0,len(logical)]):
+            raise ValueError(("Native PPU packet shape",name,fn.hex()))
+        addr=fn[1]*256+fn[6]
+        if addr!=expected:raise ValueError(("HUD row",name,hex(addr)))
+        nt.ravel()[addr-0x2000:addr-0x2000+len(logical)]=[glyph_ids[t] for t in logical]
+    frame=np.empty((240,256,3),np.uint8)
+    for y,x in np.ndindex(nt.shape):
+        group=int(attr[(y//4)*8+x//4])>>((y&2)*2+(x&2))&3
+        frame[8*y:8*y+8,8*x:8*x+8]=RGB[colors[group*4+tiles[nt[y,x]]]]
+    if np.any(frame[:32]!=RGB[15]):raise ValueError("Status text leaked to the top of the field")
+
+    # First neutral P1 pose, with the hardware's 8x16 table bit and flip flags.
+    pos=(directory("entry_x")[0],directory("entry_y")[0])
+    ptr=directory("shape_lo")[0]+256*directory("shape_hi")[0]
+    count=data(3,ptr,1)[0]
+    parts=np.frombuffer(data(3,ptr+1,4*count),np.uint8).reshape(-1,4)
+    ship_page=directory("ship_axis_page")[0]
+    art=tiles_nes(patterns(maps[0])+patterns(range(ship_page,ship_page+4)))
+    sp=np.frombuffer(directory("sprite_palettes",16),np.uint8)
+    visible=np.zeros(frame.shape[:2],dtype=bool)
+    for dy,t,flags,dx in reversed(parts.tolist()):
+        y=pos[1]+((dy+128)%256-128)
+        x=pos[0]+((dx+128)%256-128)
+        tile=(t&254)+256*(t&1)
+        image=art[tile:tile+2].reshape(16,8)
+        if flags&64:image=image[:,::-1]
+        if flags&128:image=image[::-1]
+        mask=image!=0
+        frame[y:y+16,x:x+8][mask]=RGB[sp[(flags&3)*4+image[mask]]]
+        visible[y:y+16,x:x+8]|=mask
+    if not visible.any() or np.any(visible[224:]):raise ValueError("Opening pilot")
+    visible_stars=sum(not visible[y,x] for x,y in stars.values())
+    Image.fromarray(frame).resize((512,480),Image.Resampling.NEAREST).save(out/"inicio-nemesis.png")
+    return {"level":"Nemesis 1","stars":len(stars),"visible_stars":int(visible_stars),"ship_anchor":list(pos),"ship_pixels":int(visible.sum()),
+            "meter_rows":[28,29],"resident_hud_glyphs":64,"checked_chr_configurations":len(maps),
+            "horizontal_irq_only":True,"validation":"compiled PRG/CHR readback"}

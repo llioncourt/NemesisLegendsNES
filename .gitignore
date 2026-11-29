@@ -44,3 +44,17 @@ audio/metadata.json
 audio/tracklist.csv
 audio/listen_all.m3u8
 audio/suno_prompt_metadata.json
+
+# Private sources, reference media and generated research in the VRC7 workspace.
+/BaseMSX/
+/BaseNES/
+/Comparacao/
+/cache/
+/checkpoints/
+/Historico/
+/vendor/
+/Jogo/referencia/
+/Jogo/ferramentas/
+/Jogo/Audio/
+/config/corpus*.json
+/config/native.lock.json

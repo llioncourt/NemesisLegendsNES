@@ -1,0 +1,86 @@
+[
+  {
+    "name": "mesen",
+    "url": "https://github.com/SourMesen/Mesen2/releases/download/2.1.1/Mesen_2.1.1_Windows.zip",
+    "sha256": "23ccc2bc060b663c68dad3a8c5d6da7d23a50f872d04f135bafa2b04ff7d5cbe",
+    "download_bytes": 34058170
+  },
+  {
+    "name": "msx-gradius",
+    "url": "https://codeload.github.com/antxiko/Nemesis-disassembly/zip/b14ff48f8c8013b6f2ce0e489cb8a7a57e1461de",
+    "sha256": "ed071704c7c9087fa444ea8710452425b7304a2bf5c92db87eab0a1126b019e1",
+    "download_bytes": 2816691
+  },
+  {
+    "name": "msx-gradius2",
+    "url": "https://codeload.github.com/antxiko/Nemesis2-disassembly/zip/a9f3d3d166c317bfe3db4d8e24c318f86ffaf043",
+    "sha256": "2a2d76d5b854efae13a484d5ac5f8926f76edb37c11cb4793a46f97c6bad34bf",
+    "download_bytes": 9360385
+  },
+  {
+    "name": "msx-nemesis3",
+    "url": "https://codeload.github.com/antxiko/Nemesis3-disassembly/zip/58834edd487cb1566705f93ce634ae565d6de89c",
+    "sha256": "6526bff634d3bab42b7ca5428ed6fc9a79dd6e9a4da266f1f1aa9bd19fee0c7e",
+    "download_bytes": 33669203
+  },
+  {
+    "name": "msx-salamander",
+    "url": "https://codeload.github.com/antxiko/Salamander-disassembly/zip/14c4d48f29cbf4a68f2ca192bf5f4d732d32d361",
+    "sha256": "2ba81ce2ae90b2db2050add0cd6475a0b0b53d6661e4726f99ea9c9e58e2cf42",
+    "download_bytes": 10902418
+  },
+  {
+    "name": "nes-gradius",
+    "url": "https://codeload.github.com/Fabulu/Mixup/zip/314625258387309119e69e37aaf3365197235119",
+    "sha256": "3b9455093308f554d78503ff22bc0a7c4f8fdcd4edd464dcd9b93522bb642c47",
+    "download_bytes": 13735971
+  },
+  {
+    "name": "nes-lifeforce",
+    "url": "https://codeload.github.com/rumbleminze/lifeforce-snes/zip/25e7d5264a04953c1636ee5cb3fdef40a4b4dc0d",
+    "sha256": "5fa60d0a9e08104c57b58c97c02002c18ce0c6482a98d0cf101e815d0a5e0f54",
+    "download_bytes": 3644125
+  },
+  {
+    "name": "openmsx",
+    "url": "https://github.com/openMSX/openMSX/releases/download/RELEASE_22_0/openmsx-22.0-windows-vc-x64-bin.zip",
+    "sha256": "7168fe87d868915e49cca006a9e6132198cedf393be973b58d53fe0df286f7c9",
+    "download_bytes": 8707109
+  },
+  {
+    "name": "python",
+    "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
+    "sha256": "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3",
+    "download_bytes": 11133606
+  },
+  {
+    "name": "sjasmplus",
+    "url": "https://github.com/z00m128/sjasmplus/releases/download/v1.24.1/sjasmplus-1.24.1.win.zip",
+    "sha256": "00e8daabdc27903229d9cfe894e3efed371190cbf0348de0553ba291fdbcc2e4",
+    "download_bytes": 744057
+  },
+  {
+    "name": "wheel-numpy",
+    "url": "https://files.pythonhosted.org/packages/36/fa/8c9210162ca1b88529ab76b41ba02d433fd54fecaf6feb70ef9f124683f1/numpy-2.2.6-cp312-cp312-win_amd64.whl",
+    "sha256": "c1f9540be57940698ed329904db803cf7a402f3fc200bfe599334c9bd84a40b2",
+    "download_bytes": 12614190
+  },
+  {
+    "name": "wheel-pillow",
+    "url": "https://files.pythonhosted.org/packages/8c/ce/e7dfc873bdd9828f3b6e5c2bbb74e47a98ec23cc5c74fc4e54462f0d9204/pillow-11.3.0-cp312-cp312-win_amd64.whl",
+    "sha256": "a6444696fce635783440b7f7a9fc24b3ad10a9ea3f0ab66c5905be1c19ccf17d",
+    "download_bytes": 6986324
+  },
+  {
+    "name": "wheel-py65",
+    "url": "https://files.pythonhosted.org/packages/f6/3d/7171f8401bb3cf058d233af314d3e314a348488bd22b2143b3591566a172/py65-1.2.0-py2.py3-none-any.whl",
+    "sha256": "8e51f149647f2c2b44e5eb54350057771ccaef97f5f3d593fa3737e44c1ce4b7",
+    "download_bytes": 60518
+  },
+  {
+    "name": "wheel-z80dis",
+    "url": "https://files.pythonhosted.org/packages/1b/be/b501b94b75f34d9802472574bbf4de9a683180927746b7ce87c4ba067ac3/z80dis-1.0.6-py3-none-any.whl",
+    "sha256": "c94db5b0f4e69c3f3252bca30ec8ff5f481cb6f23b5974d4d20a7f129132f6fa",
+    "download_bytes": 7912
+  }
+]
