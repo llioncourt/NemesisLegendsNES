@@ -1,5 +1,6 @@
 ; NES/Famicom VRC7a. $8000 is immutable game data, $a000 is resident code,
 ; $c000 is the switchable stream window, $e000 is the V5 fixed bank.
+fixed_far_copy=$fb29
  base $8000
  include "assets.inc"
  include "volcano.asm"
@@ -2862,5 +2863,10 @@ cr_program_end:
  include "stronghold.asm"
  include "p7_tables.inc"
 p7_program_end:
+ pad $e000,$ff
+ base $c000
+ include "homeworld.asm"
+ include "vn_tables.inc"
+vn_program_end:
  pad $e000,$ff
 

@@ -18,6 +18,19 @@
  sta $8010             ; game at $A000, game NMI at $A047
  jmp $a000
 
+; Both flight windows stay mapped during this native copy. X restores the
+; caller's $C000 bank before RTS. Y counts down from length minus one.
+ pad $fb29,$ff
+fixed_far_copy:
+ sta $9000
+@copy:
+ lda ($88),y
+ sta ($8a),y
+ dey
+ bpl @copy
+ stx $9000
+ rts
+
 ; The title IRQ and music share the V5 presentation. Queue the cursor sound
 ; here and submit it from the music foreground; its sequencer is not reentrant.
  pad $fb40,$ff

@@ -6,6 +6,12 @@ from assets import BASE, cartridge, catalogue
 from score import timeline
 
 
+def score_directory(read, labels, code_bank, song):
+    bank,lo,hi=(read(code_bank,labels['fm_dir_'+s]+song,1)[0] for s in ('bank','lo','hi'))
+    row=read(bank,lo+256*hi,24)
+    return [(row[i],row[i+8]+256*row[i+16]) for i in range(8)]
+
+
 def chapter_music(storage, db, requests, kgc_ids):
     row, raw = cartridge("MSX", "gradius2")
     if raw[10*8192+0x643:10*8192+0x648] != bytes.fromhex("3e3fcde44a"):
@@ -43,7 +49,12 @@ def chapter_music(storage, db, requests, kgc_ids):
     freqs=[440*2**((n-69)/12) for n in range(128)]
     blocks=[min(7,max(0,n//12-1)) for n in range(128)]
     numbers=[min(511,round(f*2**(19-b)/(3579545/72))) for f,b in zip(freqs,blocks)]
-    out=db("fm_banks",[a for a,b in refs])+db("fm_ptr_lo",[b&255 for a,b in refs])+db("fm_ptr_hi",[b>>8 for a,b in refs])
+    pages=[]
+    for i in range(0,len(refs),8):
+        voices=refs[i:i+8]
+        directory=bytes([b for b,a in voices]+[a&255 for b,a in voices]+[a>>8 for b,a in voices])
+        pages.append(storage.add(directory))
+    out=db("fm_dir_bank",[b for b,a in pages])+db("fm_dir_lo",[a&255 for b,a in pages])+db("fm_dir_hi",[a>>8 for b,a in pages])
     out+=db("fm_low",[x&255 for x in numbers])+db("fm_high",[16+2*b+(n>>8) for b,n in zip(blocks,numbers)])
     # The distress signal uses the two lanes left free by request $40. Keep
     # its own clock so that the warning does not restart the background score.

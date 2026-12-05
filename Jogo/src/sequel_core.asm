@@ -10,6 +10,7 @@ core_dir=$774
 core_steps=$775
 core_seed=$776
 core_stage=$77b
+core_return_clock=$63be
 
 sequel_encounter:
  lda room
@@ -66,6 +67,7 @@ core_start:
  sta ppu_nt
  sta play_scroll_y
  sta core_state
+ sta core_return_clock
  sta core_boarded
  sta blend_valid
  sta boss_hits
@@ -122,6 +124,22 @@ core_step:
  bcc @first_boss
  jmp p2_step_bridge
 @first_boss:
+ ldy player
+ lda p7_ret,y
+ beq @state
+ lda core_state
+ beq @entry
+ cmp #3
+ bcs @state
+ dec core_return_clock
+ bne @state
+ jsr core_volley
+ lda #CORE_RETURN_DELAY
+ sec
+ sbc n2_rank
+ sta core_return_clock
+ jmp @idle
+@state:
  lda core_state
  beq @entry
  cmp #1
@@ -238,6 +256,9 @@ core_step:
  sta boss_x
  jmp core_camera
 @settle:
+ ldy player
+ lda p7_ret,y
+ bne @idle
  inc core_state
  lda #4
  sta core_wait
@@ -246,6 +267,7 @@ core_step:
  dec core_wait
  bne @done_fire
  jsr core_volley
+@idle:
  lda #1
  sta core_state
  lda #8

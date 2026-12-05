@@ -34,8 +34,9 @@ def verify(rom,prg,table,labels,chr_start,rooms,poses,evidence,report,end_bank,t
         im=im.crop(im.getbbox());src=src.crop(src.getbbox())
         if src.size!=im.size or src.tobytes()!=im.tobytes():raise ValueError(("Sequel enemy OAM",name))
     # Decode every voice stream and independent loop directly from the final PRG.
-    total=8*len(report["tracks"])
-    banks=data("fm_banks",total);los=data("fm_ptr_lo",total);his=data("fm_ptr_hi",total)
+    from chapter_music import score_directory
+    refs=[entry for song in range(len(report["tracks"])) for entry in score_directory(prg,labels,end_bank,song)]
+    banks=[b for b,a in refs];los=[a&255 for b,a in refs];his=[a>>8 for b,a in refs]
     verified=[]
     for song,reference in enumerate(report["tracks"]):
         original=json.loads((BASE/"BaseMSX/AssetsROM"/(reference["msx_score"]+".json")).read_bytes())

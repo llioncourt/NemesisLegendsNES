@@ -110,5 +110,7 @@ def ending_art(chrrom, db):
             "debris_dx":[v&255 for v in dx],"debris_dxh":[v>>8&255 for v in dx],
             "debris_dy":[v&255 for v in dy],"debris_dyh":[v>>8&255 for v in dy]}
     text=f"END_BG = {bg}\nEND_SPRITES = {ob}\nEND_GLYPHS = {len(steps)}\nEND_INK = {color}\n"
-    return text+"".join(db(k,v) for k,v in tables.items()), {"planet_poses":4,"debris_directions":16,
+    local_keys=("debris_dx","debris_dxh","debris_dy","debris_dyh","ending_text_delay")
+    local="".join(db(k,tables.pop(k)) for k in local_keys)
+    return text+"".join(db(k,v) for k,v in tables.items()), local, {"planet_poses":4,"debris_directions":16,
         "debris_slot_count":32,"rendered_glyph_commands":len(steps),"source_offset":ending["packet"]["file_offset"]}

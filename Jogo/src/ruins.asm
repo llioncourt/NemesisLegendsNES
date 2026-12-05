@@ -85,6 +85,14 @@ p3_reset:
  sta n2_rankfrac
  pla
  sta n2_rank
+ ldx player
+ lda p7_ret,x
+ beq @field_rank
+ lda home_rank,x
+ sta n2_rank
+ lda home_fraction,x
+ sta n2_rankfrac
+@field_rank:
  lda #N2_GATE_WAIT
  sta n2_grace
  ldx #0

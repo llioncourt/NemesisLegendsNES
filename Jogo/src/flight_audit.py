@@ -4,7 +4,7 @@ import struct
 
 import numpy as np
 from PIL import Image, ImageDraw
-from assets import BASE, RGB, SHIP_STATES
+from assets import BASE, GAME, RGB, SHIP_STATES
 from graphics import tiles_nes
 from asset_nes_classic import compose
 
@@ -98,7 +98,7 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
     allowed=set(range(0x104,0x107))|set(range(0x16a,0x170))|set(range(0x196,0x199))|set(range(0x1b00,0x1b00+len((temp/"start.bin").read_bytes())))|{0x1ffa,0x1ffb,0x1ffe,0x1fff}
     modules=(temp/"flight.bin").read_bytes()
     fixed_module=25*8192
-    extensions=modules[fixed_module+1000:-2*8192]
+    extensions=modules[fixed_module+1000:-3*8192]
     for bank,address,part in [(1,0xc100,extensions[:0x1d00]),(2,0xc800,extensions[0x1d00:0x3500])]:
         original=ref[16+8192*bank+(address&8191):16+8192*bank+(address&8191)+len(part)]
         if any(b!=255 for b in original) or prg(bank,address,len(part))!=part:raise ValueError("Factory PRG overlays V5 code")
@@ -121,8 +121,23 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
     if fixed[0x196:0x199]!=bytes.fromhex("4c00fb") or prg(4,0xa000,3)!=b"\x4c"+struct.pack("<H",labels["game_boot"]):
         raise ValueError("V5 menu / gameplay handoff")
     used_v5_chr=24576
-    if rom[chr_start:chr_start+used_v5_chr]!=ref[16+32768:16+32768+used_v5_chr] or any(ref[16+32768+used_v5_chr:]):
-        raise ValueError("V5 presentation CHR changed")
+    import json
+    meta=json.loads((GAME/'referencia/V5/source/assets/metadata.json').read_bytes())
+    original=ref[16+32768:16+32768+used_v5_chr]
+    final=rom[chr_start:chr_start+used_v5_chr]
+    # Compare every displayed cell at every split, including both neighbors
+    # during an IRQ transition, and the complete dedicated sprite window.
+    for band in meta['bands']:
+        for state in meta['states']:
+            lo=32*max(0,band['start']//8-1)
+            hi=32*min(30,band['end']//8+1)
+            for v in set(state['nt'][lo:hi]):
+                pos=1024*band['banks'][v//64]+16*(v%64)
+                if original[pos:pos+16]!=final[pos:pos+16]:
+                    raise ValueError(('V5 title pattern',state['label'],band['start'],v))
+    sprites=meta['sprite_page']*1024
+    if final[sprites:]!=original[sprites:] or any(ref[16+32768+used_v5_chr:]):
+        raise ValueError("V5 title sprites")
     if prg(0,0x8000,8192)!=ref[16:16+8192] or prg(2,0xc000,0x800)!=ref[16+2*8192:16+2*8192+0x800]:
         raise ValueError("V5 audio / DPCM bank changed")
     second=bytearray(prg(1,0xa000,8192));second[0x47:0xf8]=b"\xff"*177

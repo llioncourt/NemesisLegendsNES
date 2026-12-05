@@ -32,9 +32,9 @@ def verify_screens(rom,read,labels,chr_start,bank,output):
     glyphs=tiles_nes(b''.join(rom[chr_start+1024*r:chr_start+1024*(r+1)] for r in regs))
     palette=RGB[np.frombuffer(data("forge_colors",16),np.uint8)].reshape(4,4,3)
     lo=data("forge_pages_lo",7);hi=data("forge_pages_hi",7)
-    stage_text=data("forge_stage_text",27);values=data("forge_value_text",29*8)
+    stage_text=data("forge_stage_text",28);values=data("forge_value_text",30*8)
     def value(i):return decoded(values[8*i:8*i+8]).strip()
-    expected=[f"STAGE {i}" for i in range(1,9)]+[f"BONUS {i}" for i in range(1,5)]+["STAGE 1","INTERIOR","STAGE 2","INTERIOR","STAGE 3","INTERIOR","BONUS 1","STAGE 4","INTERIOR","STAGE 5","INTERIOR","STAGE 6","BONUS 2","BONUS 3","STAGE 7"]
+    expected=[f"STAGE {i}" for i in range(1,9)]+[f"BONUS {i}" for i in range(1,5)]+["STAGE 1","INTERIOR","STAGE 2","INTERIOR","STAGE 3","INTERIOR","BONUS 1","STAGE 4","INTERIOR","STAGE 5","INTERIOR","STAGE 6","BONUS 2","BONUS 3","STAGE 7","STAGE 0"]
     if [value(i) for i in stage_text]!=expected:raise ValueError("Stage select aliases")
     screens={};max_queue=0
     origin=data('forge_cursor_origin',7);starts=data('forge_field_starts',7)

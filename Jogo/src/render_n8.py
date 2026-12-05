@@ -44,13 +44,12 @@ def opening_score():
     for lane in lanes:
         base = lane["address"]
         score = prg(rom, lane["bank"], base, lane["length"])
-        if sha256(score).hexdigest() != lane["native_sha256"] or score[-3] != 0:
+        if sha256(score).hexdigest() != lane["native_sha256"]:
             raise ValueError(("Invalid score stream", lane["lane"]))
-        events = list(struct.iter_unpack("4B", score[:-3]))
-        repeat = int.from_bytes(score[-2:], "little") - base
-        if repeat % 4 or not 0 <= repeat < len(score) - 3:
-            raise ValueError(("Loop is not an event address", lane["lane"]))
-        repeat //= 4
+        from score_phrases import decode_lane
+        events, repeat = decode_lane(score, base, 4)
+        if repeat is None:
+            raise ValueError(("Missing opening loop", lane["lane"]))
         durations = [event[0] for event in events]
         if (0 in durations or sum(durations) != lane["ticks"]
                 or sum(durations[:repeat]) != lane["loop_tick"]):

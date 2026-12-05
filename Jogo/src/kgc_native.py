@@ -53,6 +53,7 @@ def packed(lane,number,request=None):
 
 
 def compile_scores(storage,refs,requests):
+    from score_phrases import store_lane
     report=[]
     for request in requests:
         chans=song(request)
@@ -64,12 +65,10 @@ def compile_scores(storage,refs,requests):
                 continue
             voice=chans[n]
             seq,loop=packed(voice,n,request)
-            b,address=storage.add(seq+bytes(3))
-            ptr=0 if loop is None else address+loop
-            storage.write(b,address+len(seq)+1,struct.pack("<H",ptr))
+            b,address,payload=store_lane(storage,seq,loop,4)
             refs.append((b,address))
             lanes.append(dict(lane=n,stream_cpu=voice.address,ticks=voice.ticks,loop_tick=voice.loop,
-                              bank=b,address=address,length=len(seq)+3,
-                              native_sha256=sha256(seq+struct.pack("<BH",0,ptr)).hexdigest()))
+                              bank=b,address=address,length=len(payload),expanded_bytes=len(seq)+3,
+                              native_sha256=sha256(payload).hexdigest()))
         report.append(dict(source_sha256=DIGEST,request=request,header=word(0x4e01+2*request),lanes=lanes))
     return report

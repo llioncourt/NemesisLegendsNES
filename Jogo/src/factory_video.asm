@@ -51,6 +51,12 @@ campaign_exit:
 
 cr_bridge:
  lda room
+ cmp #27
+ bcc @other
+ lda #37
+ sta $9000
+ jmp vn_dispatch
+@other:
  cmp #P6_ROOM+3
  bne @crystals
  lda #38
@@ -60,6 +66,12 @@ cr_bridge:
  lda #P6_BANK
  sta $9000
  jmp cr_dispatch
+vn_far:
+ sty $9000
+ jsr p4_indirect
+ ldy #37
+ sty $9000
+ rts
 p7_far:
  sty $9000
  jsr p4_indirect

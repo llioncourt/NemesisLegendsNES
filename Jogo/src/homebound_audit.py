@@ -19,24 +19,26 @@ def terrain(p, stage=6):
     first, last, stop = struct.unpack('<3H', p.block(1, 0x6986 + 6 * stage, 6))
     pointers = sorted(p.word(13, 0x7900 + 2*i) for i in range(12))
     start = p.word(13, 0x7900 + 2*stage)
-    end = pointers[pointers.index(start) + 1]
-    blocks = p.block(14, start, end - start)
+    end = (pointers+[0x91a8])[pointers.index(start) + 1]
+    # The directory spans the $6000/$8000 media windows. A single map
+    # (planet three) also crosses their physical 8 KiB boundary.
+    blocks = bytes(p.block(13+(a-0x6000)//8192,a,1)[0] for a in range(start,end))
     table = p.word(0, 0x5557 + 2*stage)
     threshold = p.block(0, 0x494a + stage, 1)[0]
 
     @lru_cache(None)
     def meta(code):
-        if code < 4:
+        if stage not in (0,8) and code < 4:
             address, size = 0x6000 + 16*code, 16
         else:
-            index = code - 4
+            index = code if stage in (0,8) else code - 4
             address = table + 16*min(index, threshold) + 8*max(0, index-threshold)
             size = 16 if index < threshold else 8
         return p.block(13 + (address-0x6000)//8192, address, size).ljust(16, b'\0')
 
     columns = [bytes(meta(record[row//4])[4*(row%4)+x] for row in range(22))
                for record in struct.iter_unpack('6B', blocks) for x in range(4)]
-    assert len(columns) == last-first and stop == last-1
+    assert len(columns) == last-first
     return first, last, stop, columns
 
 
@@ -391,9 +393,12 @@ def verify_return_five(rom, labels, room, cinema, flow):
     assert op(0x20,'home_handoff_bridge') in code(flow,'cin_enter_next','cin_capture')
     assert op(0x20,'p5_handoff') in read(3,'home_handoff_bridge',14)
     route=code(flow,'cin_route','cin_enter_next')
-    direct=bytes.fromhex('c915f004c916d0')
-    prefix=route.index(direct)
-    assert bytes.fromhex('c913f0') in route[prefix:prefix+14]
+    # A valid return destination goes straight to cin_enter_next. The relative
+    # BNE is checked against its actual address in the linked flight ROM.
+    flag=bytes.fromhex('bd6860d0')
+    branch=route.index(flag)
+    assert labels['cin_route']+branch+5+int.from_bytes(route[branch+4:branch+5],'little',signed=True)==labels['cin_enter_next']
+    assert route[branch+5:branch+8]==op(0x4c,'flow_travel_begin')
     enter_rank=code(1,'p4_reset','p4_field_objects')
     assert bytes.fromhex('bd6a608d0365bd6c608d3065') in enter_rank
     leave=code(56,'p5_handoff','p5_ray_step')

@@ -192,11 +192,11 @@ fm_read_event:
  inc fm_highpos,x
  bne @return
 @loop:
- lda fm_pitch
- sta fm_lowpos,x
  iny
  lda (brief_ptr),y
- sta fm_highpos,x
+ ldy #END_CODE_BANK
+ sty $9000
+ jmp fm_control
 @return:
  lda #END_CODE_BANK
  sta $9000

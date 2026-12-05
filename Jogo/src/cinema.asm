@@ -103,20 +103,16 @@ cin_route:
 @passage:
  jmp cin_enter_next
 @travel:
- lda room
- cmp #P5_ROOM
- beq @five
- cmp #P5_ROOM+1
- bne @warp
-@five:
- ; This destination is only produced by the return itinerary.
- lda next_room
- cmp #P4_ROOM
- beq cin_enter_next
-@warp:
  lda next_room
  cmp #ROOM_COUNT
  bcs @hold
+ lda room
+ cmp #SECOND_ROOM
+ bcc @warp
+ ldx player
+ lda p7_ret,x
+ bne cin_enter_next
+@warp:
  jmp flow_travel_begin
 @hold:
  lda #0

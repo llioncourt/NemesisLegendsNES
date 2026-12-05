@@ -29,36 +29,33 @@ fm_score_step:
  sta $e000
  lda fm_requested
  sta fm_song
- asl a
- asl a
- asl a
  tay
- ldx #0
+ lda brief_patch_ptr
+ pha
+ lda brief_patch_ptr+1
+ pha
+ lda fm_dir_lo,y
+ sta brief_ptr
+ lda fm_dir_hi,y
+ sta brief_ptr+1
+ lda #<fm_bank
+ sta brief_patch_ptr
+ lda #>fm_bank
+ sta brief_patch_ptr+1
+ lda fm_dir_bank,y
+ ldx #END_CODE_BANK
+ ldy #23
+ jsr fixed_far_copy
+ pla
+ sta brief_patch_ptr+1
+ pla
+ sta brief_patch_ptr
+ ldx #7
+ lda #0
 @lanes:
- lda fm_song
- cmp #32
- bcc @first_directory
- lda fm_banks+256,y
- sta fm_bank,x
- lda fm_ptr_lo+256,y
- sta fm_lowpos,x
- lda fm_ptr_hi+256,y
- jmp @lane_pointer
-@first_directory:
- lda fm_banks,y
- sta fm_bank,x
- lda fm_ptr_lo,y
- sta fm_lowpos,x
- lda fm_ptr_hi,y
-@lane_pointer:
- sta fm_highpos,x
- lda #0
  sta fm_ticks,x
- iny
- inx
- cpx #8
- bne @lanes
- lda #0
+ dex
+ bpl @lanes
  sta kgc_last_noise
  lda #$30
  jsr music_write_c
@@ -116,6 +113,41 @@ fm_score_step:
  inx
  cpx #8
  bne @lane
+ rts
+
+fm_return_lo=$6e90
+fm_return_hi=$6e98
+fm_saved_return=$6ea0
+
+; A zero duration is a jump/end (high byte $C0..$DF/$00), a phrase
+; call ($40..$5F), or the end of a literal-only phrase ($01).
+fm_control:
+ cmp #1
+ beq @return
+ cmp #$40
+ bcc @jump
+ cmp #$60
+ bcs @jump
+ ora #$80
+ pha
+ lda fm_lowpos,x
+ clc
+ adc #3
+ sta fm_return_lo,x
+ lda fm_highpos,x
+ adc #0
+ sta fm_return_hi,x
+ pla
+@jump:
+ sta fm_highpos,x
+ lda fm_pitch
+ sta fm_lowpos,x
+ rts
+@return:
+ lda fm_return_lo,x
+ sta fm_lowpos,x
+ lda fm_return_hi,x
+ sta fm_highpos,x
  rts
 
 fm_set_pitch:

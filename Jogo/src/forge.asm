@@ -392,6 +392,16 @@ forge_launch:
  lda #0
  sta p7_ret,x
  lda forge_stage
+ cmp #27
+ bne @room
+ inc p7_ret,x
+ lda #7
+ sta home_rank,x
+ lda #0
+ sta home_fraction,x
+ sta home_arrival,x
+ lda forge_stage
+@room:
  sta room
  ldx player
  sta pilot_room,x
@@ -761,7 +771,7 @@ forge_refresh:
  sec
  rts
 forge_stage_text:
- db 3,4,5,6,7,8,9,10,11,12,13,14,3,15,4,15,5,15,11,6,15,7,15,8,12,13,9
+ db 3,4,5,6,7,8,9,10,11,12,13,14,3,15,4,15,5,15,11,6,15,7,15,8,12,13,9,29
 
 ; Values are eight tiles wide. Single digits are intentionally unpadded.
 forge_number:
@@ -1003,6 +1013,12 @@ forge_remember_field:
  sta forge_stash+58,x
  dex
  bpl @notes
+ ldx #15
+@keep_phrase:
+ lda fm_return_lo,x
+ sta fm_saved_return,x
+ dex
+ bpl @keep_phrase
  ldx #7
 @keep_levels:
  lda kgc_gain,x
@@ -1090,6 +1106,12 @@ forge_resume:
  sta kgc_gain,x
  dex
  bpl @levels
+ ldx #15
+@resume_phrase:
+ lda fm_saved_return,x
+ sta fm_return_lo,x
+ dex
+ bpl @resume_phrase
  lda forge_stash+67
  sta kgc_last_noise
  lda forge_stash+68

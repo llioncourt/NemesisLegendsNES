@@ -68,6 +68,21 @@ class PatternPages:
         return (banks+[banks[0]]*limit)[:limit],indices
 
 
+def title_spares(meta, reference):
+    # All 13 V5 title nametables share the IRQ's eight raster splits.
+    # Protect the neighboring character rows on either side of each split.
+    active=set()
+    for state in meta['states']:
+        names=state['nt']
+        assert len(names)==960
+        for band in meta['bands']:
+            begin=max(0,band['start']//8-1)*32
+            end=min(30,band['end']//8+1)*32
+            active.update((band['banks'][v//64],v%64) for v in names[begin:end])
+    return [(page,i,i+1) for page in range(meta['sprite_page']) for i in range(1,64)
+            if (page,i) not in active and not any(reference[page*1024+i*16:page*1024+(i+1)*16])]
+
+
 def compile_cinema(chrrom,storage,db,spares,requests,logo_patterns):
     src=StoryROM()
     atlas=PatternPages(chrrom,spares)

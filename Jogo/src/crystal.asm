@@ -138,6 +138,9 @@ cr_reset:
  lda home_fraction,x
  sta n2_rankfrac
 @ordinary:
+ ldy room
+ cpy #27
+ bcs @homeworld
  lda #12
  sta p4_obj_index
  lda room
@@ -163,6 +166,7 @@ cr_reset:
 @prizes:
  sta cr_prizeptr
  sty cr_prizeptr+1
+@homeworld:
 @done:
  rts
 cr_edge:
@@ -1963,14 +1967,16 @@ cr_place_ship:
  lda p7_ret,x
  beq @done
  lda room
- cmp #P4_ROOM
- beq @planet
- cmp #P5_ROOM
- beq @planet
- cmp #P5_ROOM+1
+ cmp #SECOND_ROOM
+ bcc @done
+ cmp #ROOM_COUNT
+ bcs @done
+ tay
+ lda home_continue_rank-SECOND_ROOM,y
+ cmp #255
  beq @forget
- cmp #P6_ROOM
- bne @done
+ cpy #P6_ROOM
+ bne @planet
  lda home_arrival,x
  beq @retry
  ; $BAD0 centers both ships and $5D80 resets their option trails.
@@ -2000,22 +2006,17 @@ cr_place_ship:
  rts
 
 cr_return_loss:
- ldy #4
- lda room
- cmp #P4_ROOM
- bne @later
- iny
- bne @ordinary
-@later:
- cmp #P5_ROOM
- beq @ordinary
- cmp #P6_ROOM
- bne @done
-@ordinary:
  ldx player
  lda p7_ret,x
  beq @done
- tya
+ ldy room
+ cpy #SECOND_ROOM
+ bcc @done
+ cpy #ROOM_COUNT
+ bcs @done
+ lda home_continue_rank-SECOND_ROOM,y
+ cmp #255
+ beq @done
  sta home_rank,x
  lda n2_rankfrac
  sta home_fraction,x

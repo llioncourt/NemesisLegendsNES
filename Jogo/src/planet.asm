@@ -60,6 +60,14 @@ n2_reset:
  sta $6700,x
  inx
  bne @clear
+ ldx player
+ lda p7_ret,x
+ beq @field_rank
+ lda home_rank,x
+ sta n2_rank
+ lda home_fraction,x
+ sta n2_rankfrac
+@field_rank:
  lda #N2_GATE_WAIT
  sta n2_grace
  lda #1
@@ -419,7 +427,14 @@ n2_generator:
  adc #113
  sta n2_wait,x
  ldy n2_left,x
+ lda room
+ cmp #27
+ bne @standard_y
+ lda n2_home_walk_y,y
+ jmp @walk_x
+@standard_y:
  lda n2_walk_y,y
+@walk_x:
  ldy #8
  ldx #27
  bne @spawn
@@ -505,6 +520,28 @@ n2_routine:
  dw n2_fighter,n2_walker,n2_port,n2_tracker,n2_walker,n2_seeker,n2_child,n2_bullet,p2_orbit,p2_drift,p2_spit_step
 
 n2_fighter:
+ ; The sixth planet runs this trigger in its own bank before calling us.
+ ldy room
+ cpy #P3_ROOM
+ bcs @animate
+ ldy player
+ lda p7_ret,y
+ beq @animate
+ lda n2_local,x
+ bne @count
+ inc n2_local,x
+ jsr p2_rng
+ and #7
+ ldy n2_rank
+ clc
+ adc home_open_delay,y
+ sta n2_clock,x
+ jmp @animate
+@count:
+ dec n2_clock,x
+ bne @animate
+ jsr n2_aim
+@animate:
  lda actor_anim,x
  lsr a
  lsr a

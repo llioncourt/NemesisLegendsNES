@@ -207,6 +207,6 @@ def verify_cinema(rom,labels,end,proof,rooms,requests):
             'original_weapon_labels':len(proof['captures']),'capture_results':[0,1,2],
             'boarding_and_capture_slots':[12+i for i,r in enumerate(rooms) if r['native_stage']==8],
             'theater':theater,'gallery':['first_finale','chapter_crest','prologue','pilot','launch','capture','distress','ending'],'languages':['en','ja'],
-            'campaign_late_events':{'transmission':{'msx_stage':7,'reachable':prg(3,labels['exit_normal']+26,1)==bytes([23])},'epilogue':{'msx_stage':0,'reachable':False}},
+            'campaign_late_events':{'transmission':{'msx_stage':7,'reachable':prg(3,labels['exit_normal']+26,1)==bytes([23])},'epilogue':{'msx_stage':0,'reachable':any(r['native_stage']==0 and prg(3,'return_exit',2)==bytes([12+i,12+i]) for i,r in enumerate(rooms))}},
             'source':'MSX cartridge data and routines','validation':'bank, CHR, PPU, score and branch readback','emulator_run':False}
 

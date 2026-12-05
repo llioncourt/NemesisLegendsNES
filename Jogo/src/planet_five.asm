@@ -1060,28 +1060,25 @@ p5_handoff:
  lda p7_ret,x
  beq @done
  lda room
- cmp #P5_ROOM
- beq @five
- cmp #P5_ROOM+1
- beq @leave_hull
- cmp #P6_ROOM
+ cmp #SECOND_ROOM
  bcc @done
  cmp #P6_ROOM+3
  bcs @done
+ tay
+ lda return_exit-SECOND_ROOM,y
+ cmp next_room
+ bne @detour
+ lda home_world-SECOND_ROOM,y
+ cmp #8
+ beq @leave_hull
+ bne @planet
+@detour:
+ ; The side entrance and boarding hull keep the accumulated fractional rank.
  lda next_room
- cmp #P5_ROOM
- beq @planet
- cmp #P6_ROOM+1
+ cmp #SECOND_ROOM
  bcc @done
- cmp #P6_ROOM+3
- bcc @remember
- rts
-@five:
- lda next_room
- cmp #P4_ROOM
- beq @planet
- cmp #P5_ROOM+1
- bne @done
+ cmp #ROOM_COUNT
+ bcs @done
 @remember:
  lda n2_rank
  sta home_rank,x
@@ -1089,9 +1086,6 @@ p5_handoff:
  sta home_fraction,x
  rts
 @leave_hull:
- lda next_room
- cmp #P4_ROOM
- bne @done
  ; p01:$7C3F restores the launch coordinates after a boarding sequence.
  lda #0
  sta home_arrival,x

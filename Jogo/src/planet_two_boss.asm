@@ -130,15 +130,24 @@ p2_boss_step:
  bne @done
  lda p2_salvo
  bne @fire
- lda #6
+ ldy player
+ lda p7_ret,y
+ tay
+ lda home_salvo_count,y
  sta p2_salvo
- lda #24
+ lda home_salvo_wait,y
  sta p2_gap
  rts
 @fire:
  jsr p2_volley
  dec p2_salvo
- lda #24
+ ldy #0
+ lda room
+ cmp #P2_ROOM
+ beq @interval
+ iny
+@interval:
+ lda home_ray_wait,y
  ldx p2_salvo
  bne @reload
  lda #60
@@ -308,8 +317,14 @@ p2_move_rays:
  bcs @erase
  sta p2_ray_y,x
  inc p2_length,x
+ ldy #0
+ lda room
+ cmp #P2_ROOM
+ beq @length
+ iny
+@length:
  lda p2_length,x
- cmp #12
+ cmp home_ray_length,y
  bcc @changed
  inc p2_ray_phase,x
  bne @changed

@@ -88,27 +88,28 @@ def verify_revision(rom,labels,end_bank,report,output):
         source=song(scc["request"])
         for lane in scc["lanes"]:
             ch=lane["lane"]
-            ix=i*8+ch
-            address=read(end_bank,labels["fm_ptr_lo"]+ix,1)[0]+256*read(end_bank,labels["fm_ptr_hi"]+ix,1)[0]
-            bank=read(end_bank,labels["fm_banks"]+ix,1)[0]
+            from chapter_music import score_directory
+            bank,address=score_directory(read,labels,end_bank,i)[ch]
             stream=read(bank,address,lane["length"])
             if sha256(stream).hexdigest()!=lane["native_sha256"]:
                 raise ValueError(("Native SCC+ data",i,ch))
+            from score_phrases import decode_lane
+            events,repeat=decode_lane(stream,address,4)
             origin=source[ch]
             t=pos=0
             starts={}
             for at,n,tone in origin.events:
                 if at!=t:raise ValueError("Score gap")
-                starts[t]=address+pos
+                starts[t]=pos
                 while n:
-                    duration,pitch,patch,noise=stream[pos:pos+4]
+                    duration,pitch,patch,noise=events[pos]
                     if not 0<duration<=n or bytes((pitch,patch,noise))!=native_event(tone,ch,scc["request"]):
                         raise ValueError(("SCC+ event readback",i,ch,t))
-                    pos+=4
+                    pos+=1
                     n-=duration
                     t+=duration
-            tail=struct.pack("<BH",0,0 if origin.loop is None else starts[origin.loop])
-            if t!=origin.ticks or stream[pos:]!=tail:raise ValueError(("SCC+ loop",i,ch))
+            if t!=origin.ticks or pos!=len(events) or repeat!=starts.get(origin.loop):
+                raise ValueError(("SCC+ loop",i,ch))
             checked_voices+=1
     if frame.count(op(0x20,"save_motion"))!=1:raise ValueError("Motion snapshot dispatch")
     offsets=actors("motion_offset",128)

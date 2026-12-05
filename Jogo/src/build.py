@@ -21,6 +21,7 @@ from packed_fields import packed_room, encode as pack_field_chunk, cartridge_col
 from planet_six import compile_crystals, verify_crystals
 from homebound_audit import verify_homebound, verify_return_five
 from planet_seven import compile_seven, verify_seven
+from homeworld import compile_homeworld, verify_homeworld
 from planet_five import compile_fifth_planet, verify_fifth_planet
 from planet_four import compile_factory, factory_boss_art, verify_factory
 from planet_three import compile_ruins
@@ -49,7 +50,7 @@ from flight_fortress import fortress_gun, dissolve_pages
 from flight_finale import compile_fortress
 from flight_ending import ending_art
 from flight_briefing import briefing, zoom_pilots
-from cinema import compile_cinema
+from cinema import compile_cinema, title_spares
 from cinema_audit import verify_cinema
 from chapter_music import chapter_music
 from sequel import sequel_world, gun_art
@@ -82,7 +83,7 @@ class BankData:
         # Once the 35 data windows are occupied, use the explicitly reserved
         # tails of switchable modules. The assembler checks each boundary.
         self.tails = {bank:(start,bytearray()) for bank,start in
-                      ((42,0xd900),(45,0xd480),(59,0xda00),(46,0xd900),(47,0xd900),(48,0xce00),
+                      ((42,0xd900),(45,0xd480),(59,0xda00),(46,0xdb00),(47,0xd900),(48,0xce00),
                        (49,0xce00),(50,0xce00),(51,0xce00),(52,0xd900),
                        (53,0xd800),(54,0xd600),(55,0xdd80),(56,0xdff0),
                        (57,0xd680),(60,0xd600))}
@@ -98,7 +99,7 @@ class BankData:
                 _,number,start,page=min(fits,key=lambda s:(s[0],s[1]))
                 addr=start+len(page);page.extend(data)
                 return number,addr
-        if bank==33:
+        if bank==32:
             raise ValueError(("VRC7 PRG storage exhausted",len(data),[BANK-len(q) for q in self.pages],{b:0xe000-s-len(t) for b,(s,t) in self.tails.items()}))
         if bank==len(self.pages):self.pages.append(bytearray())
         pos=len(self.pages[bank])
@@ -328,7 +329,7 @@ def main():
     next_worlds=[second,sequel_world(8,14),sequel_world(2,15),sequel_world(8,16),sequel_world(3,17),
                  sequel_world(8,18),sequel_world(9,19),sequel_world(4,20,last_incoming=544),
                  sequel_world(8,21),sequel_world(5,22,last_incoming=447),sequel_world(8,23),sequel_world(6,24,last_incoming=479),
-                 sequel_world(10,25,last_incoming=383),sequel_world(11,26),sequel_world(7,27,last_incoming=767)]
+                 sequel_world(10,25,last_incoming=383),sequel_world(11,26),sequel_world(7,27,last_incoming=767),sequel_world(0,28)]
     planet2=next_worlds[2]
     p2_scene,p2_animation,p2_report=second_terrain(planet2,db)
     rooms.extend(next_worlds)
@@ -357,14 +358,15 @@ def main():
     _,native_poses=pack_actors(second,turret_palette,planet_objects,set(range(96)),
                               [im for _,im in drawings(Planet())],allow_background=False)
     keep={t//2 for j,pose in enumerate(native_poses) if j<3 or 20<=j<24 for _,t,_,_ in pose}
-    cr_data,cr_proof,cr_obj=compile_crystals(rooms[23:],planet_objects,planet_protected|keep,turret_palette,db)
+    cr_data,cr_proof,cr_obj=compile_crystals(rooms[23:27],planet_objects,planet_protected|keep,turret_palette,db)
     guards={t//2 for pose in native_poses[:18] for _,t,_,_ in pose}
     p7_data,p7_obj,p7_boss,p7_proof=compile_seven(rooms[26],planet_objects,planet_protected|guards,turret_palette,db)
+    vn_data,vn_obj,vn_proof=compile_homeworld(rooms[27],planet_objects,planet_protected|guards,turret_palette,db)
     second_page=len(chrrom)//1024
     p2_obj,p2_wave,p2_art=second_waves(planet2,turret_palette,bytes(chrrom[sequel_page*1024:(sequel_page+4)*1024]),planet_protected,db)
     chrrom.extend(p2_obj)
     p4_obj_regs=[]
-    for sheet in (*p4_obj,p5_obj,cr_obj,p7_obj):
+    for sheet in (*p4_obj,p5_obj,cr_obj,p7_obj,vn_obj):
         for pos in range(0,4096,1024):
             page=sheet[pos:pos+1024]
             existing=next((i for i in range(len(chrrom)//1024) if chrrom[1024*i:1024*i+1024]==page),None)
@@ -452,13 +454,21 @@ def main():
     core_pages,core_tables,core_meta=core_graphics(chrrom,db,arena_page)
     p2_pages,p2_boss,boss2_evidence=mothership(chrrom,db,arena_page)
     p2_boss+=p2_animation
+    return_cart=Planet()
+    burst=[return_cart.word(11,a) for a in (0xadbe,0xadc7)]
+    p2_boss+=db('home_salvo_count',[w>>8 for w in burst])+db('home_salvo_wait',[w&255 for w in burst])
+    p2_boss+=db('home_ray_wait',[return_cart.block(11,a,1)[0] for a in (0xadd7,0xaddb)])
+    planet_tables+=db('home_open_delay',return_cart.block(0,0x4ea4,16))+db('n2_home_walk_y',return_cart.block(1,0x705d,8))
+    core_tables+=f"CORE_RETURN_DELAY = {return_cart.block(11,0xaa63,1)[0]}\n"
+    p2_boss+=db('home_ray_length',[return_cart.block(11,a,1)[0] for a in (0xae03,0xae0c)])
     inc+=core_pages+p2_pages
     eighth_tables+=fortress
-    inc+=db('return_exit',[255,255,12,12,14,14,14,16,16,19,19,21,21,21,23])
+    inc+=db('return_exit',[27,27,12,12,14,14,14,16,16,19,19,21,21,21,23,255])
     inc+=db("dissolve_chr",dissolve_pages(raw,chrrom,rooms[6:8]))
     inc+=db("dissolve_hud",[rooms[6]["hud_page"]])
-    ending,ending_meta=ending_art(chrrom,db)
+    ending,ending_flight,ending_meta=ending_art(chrrom,db)
     inc+=ending
+    core_tables+=ending_flight
     inc+=f"BOSS_FX_PAGE = {boss_fx_page}\n"
     inc+="CAPSULE_POSE = "+str(len(poses)+13)+"\n"
     for name,values in gun.items():
@@ -471,8 +481,8 @@ def main():
     inc+=db("aim_lo",[v&255 for v in velocity])+db("aim_hi",[v>>8 for v in velocity])
     inc+=db("ship_axis_page",ship_page)
     for name,values in routes.items():
-        if name=="exit_normal":values=[*values,14,14,16,16,19,19,19,21,21,23,23,26,26,26,23]
-        if name=="exit_bonus":values=[*values,255,255,255,255,18,255,255,255,255,255,255,24,25,255,255]
+        if name=="exit_normal":values=[*values,14,14,16,16,19,19,19,21,21,23,23,26,26,26,23,255]
+        if name=="exit_bonus":values=[*values,255,255,255,255,18,255,255,255,255,255,255,24,25,255,255,255]
         if name in ("bonus_end_lo","bonus_end_hi"):
             values=[*values,*([0]*(16-len(values))),rooms[16]["end"]>>(8 if name.endswith("hi") else 0)&255,*([0]*6),*(x>>(8 if name.endswith("hi") else 0)&255 for x in (479,383))]
         if name=="end_lo":values=[*values,*(r["end"]&255 for r in next_worlds)]
@@ -566,6 +576,7 @@ def main():
     inc+=db('room_field_last',[p5_fourth if i==21 else len(chrrom)//1024 if i==23 else r['hud_page'] for i,r in enumerate(rooms)])
     chrrom.extend(cr_fourth)
     spares=brief_meta.pop('spare_cells')+core_meta.pop('spare_cells')+boss2_evidence.pop('spare_cells')
+    spares+=title_spares(v5_graphics,old[16+4*BANK:])
     # Boss-only pages can share the space after their final referenced tile
     # with cinematics. Skip a pre-existing page mapped by other consumers.
     used_boss=set(p7_proof['tables']['p7_hull'])|set(p7_proof['tables']['p7_barriers'])|set(p7_proof['tables']['p7_beam_tiles'])|set(p7_proof['tables']['p7_broken_core'])|set(p7_proof['tables']['p7_star_tile'])
@@ -586,6 +597,8 @@ def main():
     cinema_tables,cinema_proof,logo=compile_cinema(chrrom,data,db,spares,requests,list(dict.fromkeys(logo_art()[0].values())))
     menu_table+=menu_screens(db,logo)+escape_picture(db,rooms[7],256+fortress_meta["fort_stop"][0])
     cinema_tables+=db('cin_msx_stage',[r['native_stage'] for r in next_worlds])
+    p5_data+=db('home_world',[r['native_stage'] for r in next_worlds])
+    cr_data+=db('home_continue_rank',[(14-r['native_stage'])//2 if r['native_stage']<=6 else 255 for r in next_worlds])
     arena_slots=sorted(arena_lists)
     assert arena_slots==[0,1,2,3,4,12,14,16]
     live_groups=((0,16),(1,),(2,),(3,),(4,),(12,14))
@@ -629,6 +642,7 @@ def main():
         (temp/"p2_boss.inc").write_text(p2_boss,encoding="ascii")
         (temp/"p5_actors.inc").write_text(p5_data,encoding="ascii")
         (temp/"cr_tables.inc").write_text(cr_data,encoding="ascii")
+        (temp/"vn_tables.inc").write_text(vn_data,encoding="ascii")
         (temp/"p7_tables.inc").write_text(p7_data,encoding="ascii")
         (temp/"p5_cells.inc").write_text(p5_shapes,encoding="ascii")
         (temp/"p4_data.inc").write_text(p4_data,encoding="ascii")
@@ -650,13 +664,14 @@ def main():
         (temp/"forge_tables.inc").write_text(menu_table,encoding="ascii")
         (temp/"actor_tables.inc").write_text(actor_tables,encoding="ascii")
         (temp/"briefing_tables.inc").write_text(brief_tables,encoding="ascii")
-        for name in ("stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
+        for name in ("homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
             shutil.copyfile(GAME/"src"/name,temp/name)
         modules=assemble("flight.asm","flight.bin",temp)
         bridge=assemble("start.asm","start.bin",temp)
-        data.pages[34]=bytearray(modules[-2*BANK:-BANK])
-        data.pages[33]=bytearray(modules[-BANK:])
-        extra=modules[BANK*MODULE_BANKS+1000:-2*BANK]
+        for slot,part in ((34,-3),(33,-2),(32,-1)):
+            end=(part+1)*BANK or None
+            data.pages[slot]=bytearray(modules[part*BANK:end])
+        extra=modules[BANK*MODULE_BANKS+1000:-3*BANK]
         if len(extra)!=0x1d00+0x1800+92+28:raise ValueError(("Factory PRG layout",len(extra)))
         for dest,start,blob in ((title,BANK+0x100,extra[:0x1d00]),(title,2*BANK+0x800,extra[0x1d00:0x3500]),(fixed,0x428,extra[0x3500:0x355c]),(fixed,0x4a4,extra[0x355c:])):
             if any(x!=255 for x in dest[start:start+len(blob)]):raise ValueError("Occupied V5 PRG window")
@@ -745,6 +760,7 @@ def main():
         report["nemesis2_return_six"]=verify_homebound(rom,labels,rooms[23],turret_pose,turret_ids,
             report["nemesis2_cutscenes"],5+len(data.pages))
         report["nemesis2_return_five"]=verify_return_five(rom,labels,rooms[21],report["nemesis2_cutscenes"],11+len(data.pages))
+        report["nemesis2_homeworld"]=verify_homeworld(rom,labels,rooms[27],report["nemesis2_cutscenes"])
         report["stage8_audit"]=verify_eighth(rom,labels,5+len(data.pages))
         for name,content in [("Nemesis_Legends_VRC7_N8.nes",rom),("verificacao.json",json.dumps(report,ensure_ascii=False,indent=2).encode("utf-8"))]:
             tmpfile=temp/name; tmpfile.write_bytes(content);os.replace(tmpfile,output/name)
