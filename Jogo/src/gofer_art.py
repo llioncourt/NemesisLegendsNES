@@ -82,14 +82,14 @@ def packed_line(row):
     return bytes(out)
 
 
-def battle_program(atlas,storage,db):
+def battle_program(atlas,storage,db,final_field):
     import struct
     from gofer_tiles import NativePictures
     w=source().win((1,4,5));ink=NativePictures(atlas)
     inits={1:0xa10c,3:0xa2fa,4:0xa40a,6:0xa527,7:0xa737,8:0xb293,9:0xb01c,11:0xaa46,
            12:0xac8d,13:0xaf22,15:0xb58d,16:0xbd9f,17:0xb767}
     boxes={1:0xa158,3:0xa34a,4:0xa46b,15:0xb5d4,17:0xb7fb}
-    refs={};report=[]
+    refs={};report=[];final_tables=None
     for k,(stage,im,anchor,desc,origin) in boss_cards().items():
         # Keep the original tile scale. Large multipart hulls enter the screen
         # from the right. Their initial source origin can also be negative.
@@ -97,7 +97,11 @@ def battle_program(atlas,storage,db):
         top=max(0,min(160,desc[3]+anchor[1]*8))
         if im.height+top>176:top=max(0,(176-im.height)//8*8)
         frame=Image.new('RGB',(256,176));frame.paste(im,(left,top))
-        grid,attrs,pal,regs,changed=ink.picture(frame,8,7)
+        if k==16:
+            from gofer_final import final_screen
+            grid,attrs,pal,regs,changed,final_parts,final_tables=final_screen(final_field,db)
+        else:
+            grid,attrs,pal,regs,changed=ink.picture(frame,8,7)
         at=np.zeros((16,16),np.uint8);at[4:15]=attrs
         flags=at[::2,::2]+4*at[::2,1::2]+16*at[1::2,::2]+64*at[1::2,1::2]
         block=b''.join(packed_line(row) for row in grid)+packed_line(flags[2:].tobytes())
@@ -133,17 +137,16 @@ def battle_program(atlas,storage,db):
                 d=w.word(starts+2*i)
                 yy=w.word(d+3);xx=w.word(d+5)
                 parts.append((max(40,min(232,xx-40)),yy+16,16,16,hp))
-        head=bytes(regs[0])+pal+bytes([1,len(parts),0])+far(block)
+        if k==16:parts=final_parts
+        head=bytes(regs[0])+pal+bytes([1,len(parts),0])+far(block)+bytes(regs[1])+bytes(regs[2])
         head+=b''.join(struct.pack('<hHBBB',*p) for p in parts)
-        # All headers have the secondary raster banks at a stable offset.
-        head=head.ljust(48,b'\0')+bytes(regs[1])+bytes(regs[2])
         refs[k]=storage.intern(head);report.append(dict(id=k,stage=stage,source=origin,rows=grid.shape[0],
               columns=grid.shape[1],source_size=im.size,source_cells=im.width*im.height//64,
               regs=regs,parts=parts,changed_pixels=changed,header=head,rows_native=grid,attributes=flags))
     out=''
     for j,n in enumerate(('bank','lo','hi')):
         out+=db('gofer_guard_'+n,[([refs[i][0],refs[i][1]&255,refs[i][1]>>8][j] if i in refs else 0) for i in range(18)])
-    return out,report
+    return out,report,final_tables
 
 
 def native_actor_tables(db):

@@ -243,7 +243,7 @@ lat_arena_stream:
  inc lat_boss_age
  lda lat_boss_age
  and #31
- bne @contact
+ bne lat_arena_touch
  ldx #0
 @port:
  lda lat_part_hp,x
@@ -258,12 +258,12 @@ lat_arena_stream:
  sta lat_boss_y
  ldx #12
  jsr lat_enemy_fire
- jmp @contact
+ jmp lat_arena_touch
 @next:
  inx
  cpx lat_arena_parts
  bcc @port
-@contact:
+lat_arena_touch:
  ldy two_players
 @pilot:
  sty lat_pilot

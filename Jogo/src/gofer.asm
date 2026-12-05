@@ -767,6 +767,12 @@ gofer_wr_vblank:
  sta $f000
  lda #240
  sta $e010
+ lda #$82
+ ldx lat_boss_id
+ cpx #16
+ bne @mirror
+ ora lat_arena_reg             ; the final boss edits the visible arena nametable
+@mirror:
  rts
 gofer_wr_raster:
  sta $f010
@@ -776,17 +782,16 @@ gofer_wr_raster:
  lda lat_arena_reg
  beq @field
  txa
- clc
- adc #1
- and #$fc
+ asl a
+ asl a
  tax
- lda gofer_guard_deck,x
+ lda gofer_guard_deck+4,x
  sta $a000
- lda gofer_guard_deck+1,x
+ lda gofer_guard_deck+5,x
  sta $a010
- lda gofer_guard_deck+2,x
+ lda gofer_guard_deck+6,x
  sta $b000
- lda gofer_guard_deck+3,x
+ lda gofer_guard_deck+7,x
  jmp @last
 @field:
  txa
@@ -806,8 +811,7 @@ gofer_wr_raster:
  clc
  rts
 @hud:
- sec
- rts
+ rts                             ; CPX sets carry before reaching the footer
 gofer_wr_text_nmi:
  lda #0
  sta $f000
@@ -824,7 +828,7 @@ gofer_wr_text_nmi:
 gofer_wr_end:
  base gofer_wr_source+(gofer_wr_end-$7400)
 
-gofer_guard_deck=$7600
+gofer_guard_deck=$61d0
 gofer_line_kind=$7589
 gofer_line_target=$758a
 gofer_fought=$758b
@@ -1125,25 +1129,31 @@ gofer_launch_boss:
  sta brief_patch_ptr+1
  lda gofer_guard_bank,x
  ldx #GOFER_BANK
- ldy #55
+ ; Copy the common header, then the exact number of seven-byte weak parts.
+ ldy #33
  jsr fixed_far_copy
- ldx #11
-@regs:
- ldy gofer_guard_offsets,x
- lda lat_arena_head,y
- sta gofer_guard_deck,x
- dex
- bpl @regs
+ lda lat_arena_head+21
+ asl a
+ asl a
+ asl a
+ sec
+ sbc lat_arena_head+21
+ clc
+ adc #33
+ tay
+ ldx lat_target
+ lda gofer_guard_bank,x
+ ldx #GOFER_BANK
+ jsr fixed_far_copy
+ lda #5
+ jsr gofer_auxiliary
  lda lat_arena_head+21
  sta lat_arena_parts
- lda #26
+ lda #34
  sta lat_scratch
  jsr gofer_gate
  dw lat_prepare_arena
  rts
-
-gofer_guard_offsets:
- db 0,1,2,3,48,49,50,51,52,53,54,55
 
 ; The boss artwork is streamed into the second CIRAM page. Its top eight
 ; rows still contain the HUD and all visible rows commit before the swap.
@@ -1157,6 +1167,15 @@ gofer_flight_combat:
  dw lat_bolts
  lda lat_boss_id
  beq @done
+ cmp #16
+ bne @shared
+ lda #3
+ jsr gofer_auxiliary
+ bcc @shared
+ jsr gofer_gate
+ dw lat_arena_touch
+ rts
+@shared:
  jsr gofer_gate
  dw lat_arena_stream
 @done:

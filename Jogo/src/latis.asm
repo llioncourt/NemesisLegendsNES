@@ -712,7 +712,7 @@ lat_nmi:
  lda gofer_on
  beq @single
  jsr gofer_wr_vblank
- jmp @mirroring
+ jmp @set_mirror
 @single:
  lda #0
  sta $f000
@@ -722,6 +722,7 @@ lat_nmi:
  sta $f000
 @mirroring:
  lda #$82
+@set_mirror:
  sta $e000
  lda #$a0
  sta $2000

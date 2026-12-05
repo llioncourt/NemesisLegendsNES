@@ -689,11 +689,13 @@ def main():
     gofer_gear,gofer_labels,gofer_names,gofer_service_dir=pack_gofer_gear(atlas,data,db,int(re.search(r'MENU_CHR = (\d+)',menu_table)[1]))
     from gofer_fields import compile_courses
     gofer=compile_courses(atlas,data)
+    from gofer_final import bind_final_art
+    bind_final_art(gofer[10],atlas)
     gofer_captions,gofer_caption_ids,gofer_caption_dir=caption_cart(atlas,data,db,extra_captions(),gofer_fonts)
     gofer_directory=data.add(b''.join(f['address'] for f in gofer))
     gofer_tables=f"GOFER_BANK = 35\nGOFER_AUX_BANK = 34\nGOFER_AUX_START = {GOFER_AUX_START}\nGOFER_DIR_BANK = {gofer_directory[0]}\nGOFER_DIR = {gofer_directory[1]}\n"
     from gofer_art import battle_program,native_actor_tables
-    gofer_guards,gofer_guard_proof=battle_program(atlas,data,db)
+    gofer_guards,gofer_guard_proof,gofer_final_tables=battle_program(atlas,data,db,gofer[10])
     from gofer_score import compile_score
     gofer_score,gofer_song_material=compile_score(data,db)
     gofer_pictures,gofer_opening_proof=opening_pictures(atlas,data)
@@ -750,6 +752,7 @@ def main():
         (temp/"cr_tables.inc").write_text(cr_data,encoding="ascii")
         (temp/"latis_tables.inc").write_text(latis_tables,encoding="ascii")
         (temp/"gofer_tables.inc").write_text(gofer_tables,encoding="ascii")
+        (temp/"gofer_final.inc").write_text(gofer_final_tables,encoding="ascii")
         (temp/"vn_tables.inc").write_text(vn_data,encoding="ascii")
         (temp/"p7_tables.inc").write_text(p7_data,encoding="ascii")
         (temp/"p5_cells.inc").write_text(p5_shapes,encoding="ascii")
@@ -887,6 +890,8 @@ def main():
         report["salamander"]=verify_latis(rom,labels,latis,latis_bosses,film_names,film_proof)
         from gofer_audit import verify as verify_gofer
         report["nemesis3_fields"]=verify_gofer(rom,gofer_directory,gofer)
+        from gofer_audit import verify_battles
+        report["nemesis3_bosses"]=verify_battles(rom,labels,gofer_guard_proof,gofer[10],gofer_directory)
         from gofer_audit import verify_ending,verify_score,verify_narrative,verify_actors
         report["nemesis3_enemies"]=verify_actors(rom,labels)
         from gofer_audit import verify_gear

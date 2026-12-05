@@ -211,6 +211,12 @@ lat_move_pilot:
 lat_wall:
  lda lat_arena_reg
  beq @terrain
+ lda lat_boss_id
+ cmp #16
+ bne @air
+ lda #4
+ jmp gofer_auxiliary
+@air:
  lda #0
  sta lat_solid
  rts

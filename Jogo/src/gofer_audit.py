@@ -341,3 +341,120 @@ def verify_gear(rom,labels,words,selector):
     return dict(nameplates=len(images),original_label_ink_pixels=ink_total,native_legend_glyphs=len(glyphs),
                 gauge_patterns=len(forms),loadouts=4,slots=8,secret_levels=8,
                 regular_formation_size=6,blue_on_every_nth_complete_formation=8)
+
+def verify_battles(rom, labels, references, final_ref, field_directory):
+    from gofer_art import boss_cards, boss_vram, shapes_from_rom
+    from gofer_final import encounter
+    from extract_nemesis3_msx import PAL
+    from asset_nemesis3_terrain_motion import pixel_grid
+    from assets import encode_background, packed_tile, RGB
+    from PIL import Image
+    from gofer_tiles import unpack
+    def read(bank,addr,n):
+        if not 0xc000<=addr<=0xe000-n:raise ValueError(('Battle window',bank,addr,n))
+        off=16+8192*bank+addr-0xc000
+        return rom[off:off+n]
+    def local(bank,key,n):return read(bank,labels[key],n)
+    def far(rec):return struct.unpack('<BH',rec)
+    cells=np.frombuffer(rom[16+16384*rom[4]:],np.uint8).reshape(256,64,16)
+    cards=boss_cards();result=[];last_field=final_ref['source']
+    w=source().win((1,4,5))
+    for ref in references:
+        k=ref['id']
+        entry=bytes(local(35,'gofer_guard_'+c,18)[k] for c in ('bank','lo','hi'))
+        bank,p=far(entry)
+        header=read(bank,p,34)
+        if header[20]!=1 or header[22]!=0:raise ValueError(('Battle view count/origin',k))
+        r,pc=far(header[23:26])
+        def line(size):
+            nonlocal pc
+            raw=bytearray()
+            while len(raw)<size:
+                op=read(r,pc,1)[0];pc+=1
+                if not op&127:raise ValueError(('Empty battle RLE',k))
+                if op>=128:
+                    n=op-128;raw.extend(read(r,pc,n));pc+=n
+                else:
+                    raw.extend(read(r,pc,1)*op);pc+=1
+            if len(raw)!=size:raise ValueError(('Battle scanline',k))
+            return raw
+        nt=np.array([list(line(32)) for _ in range(22)],np.uint8)
+        attributes=np.frombuffer(line(48),np.uint8).reshape(6,8)
+        attr=np.empty((12,16),np.uint8)
+        for i in range(4):attr[i//2::2,i%2::2]=(attributes>>(2*i))&3
+        parts=list(struct.iter_unpack('<hHBBB',read(bank,p+34,7*header[21])))
+        if parts!=ref['parts']:raise ValueError(('Battle geometry',k,parts))
+        stage,im,anchor,desc,_=cards[k]
+        if k==16:
+            expected,strips,jaws=encounter()
+            if parts!=expected:raise ValueError('RC-764 final weak parts')
+            start=last_field.stop-31;codes=last_field.codes[:22,start:start+32].copy()
+            solid=last_field.walls[:22,start:start+32].copy()
+            for (x,y,width,height,hp),strip in zip(parts,strips,strict=True):
+                row,col=y//8,x//8
+                codes[row:row+height//8,col]=list(strip)
+                solid[row:row+height//8,col]=False
+            for x,y,states in jaws:
+                codes[y//8:y//8+2,x//8:x//8+2]=shapes_from_rom()[states[0]]
+            vram=boss_vram(11,k);rgb=np.asarray(PAL,np.uint8)
+            frame=Image.fromarray(rgb[pixel_grid(vram,codes,(np.arange(22)//8)[:,None,None])])
+            if local(34,'gofer_final_masks',88)!=np.packbits(solid,axis=1,bitorder='little').tobytes():
+                raise ValueError('Final boss scenery collision')
+        else:
+            left=max(0,min(160,(256-im.width)//8*8));top=max(0,min(160,desc[3]+anchor[1]*8))
+            if im.height+top>176:top=max(0,(176-im.height)//8*8)
+            frame=Image.new('RGB',(256,176));frame.paste(im,(left,top))
+        if k==16:
+            bank,p=field_directory
+            fb,fa=far(read(bank,p+30,3));fh=read(fb,fa,105)
+            pal=fh[4:20];inks=final_ref['attributes'][:11,start//2:start//2+16]
+            groups=RGB[np.frombuffer(pal,np.uint8).reshape(4,4)].astype(np.int32)
+            pixels=np.asarray(frame,np.int32).reshape(22,8,32,8,3).transpose(0,2,1,3,4)
+            s=[]
+            for (y,x),_ in np.ndenumerate(nt):
+                diff=pixels[y,x,:,:,None,:]-groups[inks[y//2,x//2]]
+                s.append(packed_tile((diff**2*np.array([3,5,2])).sum(axis=3).argmin(axis=2)))
+            source_tiles=np.frombuffer(b''.join(s),np.uint8).reshape(22,32,16)
+            regs=np.frombuffer(local(34,'gofer_final_raster',44),np.uint8).reshape(11,4)
+            if list(regs[0])!=list(header[:4]):raise ValueError('Final arena first raster')
+            band=2
+        else:
+            orig,inks,sheet,pal=encode_background(frame,max_tiles=None)
+            source_tiles=np.frombuffer(sheet,np.uint8).reshape(-1,16)[orig]
+            regs=np.array([list(header[:4]),list(header[26:30]),list(header[30:34])],np.uint8)
+            band=8
+        if pal!=header[4:20] or not np.array_equal(attr[:11],inks):
+            raise ValueError(('Battle palette or attributes',k))
+        real=cells[regs[np.arange(22)[:,None]//band,nt//64],nt%64]
+        errors=int(np.count_nonzero(unpack(real.reshape(-1,16))!=unpack(source_tiles.reshape(-1,16))))
+        item=dict(encounter=k,stage=stage,parts=parts,ppu_tiles=nt.size,changed_palette_indices=errors)
+        if k==16:
+            origins=[(x,y) for x,y,*_ in parts]+[(x,y) for x,y,_ in jaws]
+            addrs=[0x2100+32*(y//8)+x//8 for x,y in origins]
+            if list(zip(local(34,'gofer_final_ppu_lo',7),local(34,'gofer_final_ppu_hi',7)))!=[(a&255,a>>8) for a in addrs]:
+                raise ValueError('Final boss update addresses')
+            tiles=iter(local(34,'gofer_final_jaw_names',20))
+            blank=iter(local(34,'gofer_final_clean',sum(h//8 for _,_,_,h,_ in parts)))
+            changes=[]
+            for x,y,states in jaws:
+                for state in states:
+                    for (row,col),tile in np.ndenumerate(shapes_from_rom()[state]):
+                        changes.append((x//8+col,y//8+row,tile,next(tiles)))
+            for x,y,_,h,_ in parts:
+                for i in range(h//8):changes.append((x//8,y//8+i,0,next(blank)))
+            patch_error=0
+            for x,y,ch,ntname in changes:
+                native=unpack([cells[int(regs[y//band,ntname//64]),ntname%64]]).reshape(8,8)
+                px=rgb[pixel_grid(vram,np.array([[ch]],np.uint8),y//8)].astype(np.int32)
+                colors=RGB[np.frombuffer(pal,np.uint8).reshape(4,4)[inks[y//2,x//2]]].astype(np.int32)
+                expected=((px[:,:,None,:]-colors)**2*np.array([3,5,2])).sum(axis=3).argmin(axis=2)
+                patch_error+=int(np.count_nonzero(native!=expected))
+            if errors+patch_error!=ref['changed_pixels']:raise ValueError(('Final arena CHR',errors,patch_error,ref['changed_pixels']))
+            if local(34,'gofer_final_top_ticks',3)!=bytes(w(n) for n in (0xbdf3,0xbe03,0xbe16)):
+                raise ValueError('Final double emitter timing')
+            item.update(verified_patch_tiles=len(changes),changed_patch_indices=patch_error,
+                        camera_columns=[start,last_field.stop],exit_scroll=last_field.last,
+                        upper_poses=len(jaws[0][2]),lower_poses=len(jaws[1][2]))
+        elif errors!=ref['changed_pixels']:raise ValueError(('Battle CHR',k,errors,ref['changed_pixels']))
+        result.append(item)
+    return result

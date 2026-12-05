@@ -5,6 +5,18 @@ gofer_aux_dispatch:
  bne @screen
  jmp gofer_aux_contact
 @screen:
+ cmp #3
+ bne @terrain
+ jmp gofer_final_update
+@terrain:
+ cmp #4
+ bne @pilot
+ jmp gofer_final_terrain
+@pilot:
+ cmp #5
+ bne @workshop
+ jmp gofer_final_prepare
+@workshop:
  cmp #2
  beq gofer_aux_pilot
  ; Select the original kit and secret level already chosen by the campaign.
@@ -149,3 +161,265 @@ gofer_aux_contact:
  rts
 
 gofer_weak_y=$61b6
+
+; RC-764 p05:BDD4 runs the two mouths on independent clocks. Defeating
+; the five destructible columns ends the fight (p05:BE4E).
+gofer_final_init=$61b7
+gofer_top_phase=$61b8
+gofer_top_clock=$61b9
+gofer_low_phase=$61ba
+gofer_low_clock=$61bb
+gofer_low_left=$61bc
+gofer_cleaned=$61bd
+gofer_patch_part=$61be
+gofer_patch_name=$61bf
+gofer_patch_lo=$61c2
+gofer_patch_hi=$61c3
+
+gofer_final_update:
+ lda lat_arena_mode
+ cmp #2
+ beq @fight
+ clc
+ rts
+@fight:
+ lda gofer_final_init
+ bne @targets
+ inc gofer_final_init
+ lda #GOFER_FINAL_TOP_START
+ sta gofer_top_clock
+ lda #GOFER_FINAL_LOWER_START
+ sta gofer_low_clock
+ lda #0
+ sta gofer_top_phase
+ sta gofer_low_phase
+ sta gofer_cleaned
+@targets:
+ ldx #4
+@part:
+ lda lat_part_hp,x
+ bne @next
+ lda gofer_final_bits,x
+ and gofer_cleaned
+ bne @next
+ lda gofer_final_bits,x
+ ora gofer_cleaned
+ sta gofer_cleaned
+ stx gofer_patch_part
+ jsr gofer_final_address
+ ldx gofer_patch_part
+ lda lat_part_h,x
+ lsr a
+ lsr a
+ lsr a
+ sta gofer_patch_name
+ ldy gofer_final_clean_offset,x
+@strip:
+ lda gofer_final_clean,y
+ jsr gofer_final_tile
+ jsr gofer_final_next_row
+ iny
+ dec gofer_patch_name
+ bne @strip
+ ldx gofer_patch_part
+@next:
+ dex
+ bpl @part
+ lda lat_boss_burst
+ beq @emitters
+ clc                         ; the shared countdown retains the full explosion
+ rts
+@emitters:
+ dec gofer_top_clock
+ bne @lower
+ ldx gofer_top_phase
+ lda gofer_final_top_ticks,x
+ sta gofer_top_clock
+ inx
+ cpx #3
+ bcc @phase
+ ldx #0
+@phase:
+ stx gofer_top_phase
+ cpx #2
+ bne @upper_art
+ ldy #0
+ jsr gofer_final_spawn
+@upper_art:
+ ldy gofer_top_phase
+ ldx #5
+ jsr gofer_final_jaw
+@lower:
+ dec gofer_low_clock
+ bne @done
+ lda gofer_low_phase
+ bne @salvo
+ lda #GOFER_FINAL_LOWER_OPEN
+ sta gofer_low_clock
+ lda #GOFER_FINAL_LOWER_GROUP
+ sta gofer_low_left
+ inc gofer_low_phase
+ bne @lower_art
+@salvo:
+ ldy #1
+ jsr gofer_final_spawn
+ lda #GOFER_FINAL_LOWER_GAP
+ sta gofer_low_clock
+ dec gofer_low_left
+ bne @done
+ lda #GOFER_FINAL_LOWER_REST
+ sta gofer_low_clock
+ dec gofer_low_phase
+@lower_art:
+ lda gofer_low_phase
+ clc
+ adc #3
+ tay
+ ldx #6
+ jsr gofer_final_jaw
+@done:
+ sec
+ rts
+
+gofer_final_terrain:
+ lda obj_y
+ cmp #176
+ bcs @air
+ lsr a
+ and #$7c                     ; four mask bytes per eight-pixel row
+ sta lat_solid
+ lda obj_x
+ lsr a
+ lsr a
+ lsr a
+ sta gofer_patch_name
+ lsr a
+ lsr a
+ lsr a
+ ora lat_solid
+ tax
+ lda gofer_patch_name
+ and #7
+ tay
+ lda gofer_final_masks,x
+ and gofer_final_bits,y
+@store:
+ sta lat_solid
+ rts
+@air:
+ lda #0
+ beq @store
+
+gofer_final_address:
+ lda gofer_final_ppu_lo,x
+ sta gofer_patch_lo
+ lda gofer_final_ppu_hi,x
+ sta gofer_patch_hi
+ rts
+
+gofer_final_tile:
+ ldx lat_count
+ sta lat_queue+2,x
+ lda gofer_patch_lo
+ sta lat_queue+1,x
+ lda gofer_patch_hi
+ sta lat_queue,x
+ inx
+ inx
+ inx
+ stx lat_count
+ rts
+
+gofer_final_next_row:
+ lda gofer_patch_lo
+ clc
+ adc #32
+ sta gofer_patch_lo
+ bcc @done
+ inc gofer_patch_hi
+@done:
+ rts
+
+gofer_final_jaw:
+ jsr gofer_final_address
+ tya
+ asl a
+ asl a
+ tay
+ ldx #2
+ stx gofer_patch_name
+@row:
+ lda gofer_final_jaw_names,y
+ jsr gofer_final_tile
+ inc gofer_patch_lo
+ iny
+ lda gofer_final_jaw_names,y
+ jsr gofer_final_tile
+ dec gofer_patch_lo
+ jsr gofer_final_next_row
+ iny
+ dec gofer_patch_name
+ bne @row
+ rts
+
+gofer_final_spawn:
+ ldx #11
+@space:
+ lda lat_kind,x
+ beq @begin
+ dex
+ bpl @space
+ rts
+@begin:
+ lda gofer_final_kind,y
+ sta lat_kind,x
+ lda gofer_final_health,y
+ sta lat_hp,x
+ lda gofer_final_fire_x,y
+ sta lat_ax,x
+ lda gofer_final_fire_y,y
+ sta lat_ay,x
+ sta lat_anchor,x
+ lda #255
+ sta gofer_group_of,x
+ lda #0
+ sta gofer_drop,x
+ sta gofer_actor_class,x
+ sta lat_age,x
+ sta lat_phase,x
+ sta lat_face,x
+ sta gofer_kind_flags,x
+ rts
+
+gofer_final_prepare:
+ lda #0
+ sta gofer_final_init
+ ldx #43
+@register:
+ lda lat_boss_id
+ cmp #16
+ bne @bands
+ lda gofer_final_raster,x
+ jmp @save
+@bands:
+ txa
+ and #3
+ tay
+ cpx #16
+ bcc @first
+ cpx #32
+ bcc @middle
+ lda lat_arena_head+30,y
+ jmp @save
+@middle:
+ lda lat_arena_head+26,y
+ jmp @save
+@first:
+ lda lat_arena_head,y
+@save:
+ sta gofer_guard_deck,x
+ dex
+ bpl @register
+ rts
+
+ include "gofer_final.inc"
