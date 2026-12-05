@@ -2802,3 +2802,7 @@ story_free_37:
  base $a000
  include "latis.asm"
 
+ base $c000
+ include "gofer_tables.inc"
+ include "gofer.asm"
+ pad $e000,$ff

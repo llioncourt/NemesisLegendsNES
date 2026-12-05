@@ -84,7 +84,7 @@ def verify_opening(rom, labels, end_bank, out):
     big_pages=read(end_bank+1,"big_pages",4)
     core_pages=directory("core_chr_pages",40)
     tails=directory("room_tail",len(room_pages))
-    maps=[[p,tails[i]+1,tails[i]+2,common] for i,p in enumerate(room_pages)]+[[p,*range(big_pages[0]+1,big_pages[0]+4)] for p in big_pages]
+    maps=[[p,tails[i]+1,tails[i]+2,common] for i,p in enumerate(room_pages)]+[[p,big_pages[0]+1,big_pages[0]+2,common] for p in big_pages]
     maps.extend([p,p+1,p+2,directory("dissolve_hud",1)[0]] for p in directory("dissolve_chr",16))
     maps.extend(core_pages[i:i+4] for i in range(0,len(core_pages),4))
     for pages in maps:

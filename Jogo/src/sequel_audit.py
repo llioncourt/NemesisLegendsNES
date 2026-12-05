@@ -10,8 +10,8 @@ from graphics import tiles_nes
 def verify(rom,prg,table,labels,chr_start,rooms,poses,evidence,report,end_bank,temp):
     def data(name,n):return prg(end_bank+(21 if name.startswith("mount_") else 0),labels[name],n)
     page=table("sequel_sprite_page",1)[0]
-    start=chr_start+1024*page
-    sprites=tiles_nes(bytes(4096)+rom[start:start+4096])
+    from latis_fields import sequel_objects
+    sprites=tiles_nes(bytes(4096)+sequel_objects(rom,labels))
     palms=np.frombuffer(table("sequel_palette",16),np.uint8)
     def restore(i):
         pointer=table("shape_lo",len(poses))[i]+256*table("shape_hi",len(poses))[i]

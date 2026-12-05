@@ -141,7 +141,8 @@ def verify_planet(n8,labels,end,upper_page,split):
                 dynamic_cells+=1
     eq(vectors(tile_bank,'np_lane',len(lanes)),lanes,'column to installation')
     # Recompose the actual NES 8x16 pairs and compare with fresh donor drawings and hit masks.
-    obj=chrdata(entry(3,'sequel_sprite_page',0),4096)
+    from latis_fields import sequel_objects
+    obj=sequel_objects(n8,labels)
     expected=[]
     for actor,attrs,stage,ids in [(3,(0,),1,(8,9,10)),(12,(0x22,0xa2),3,range(0x31,0x37)),(6,(0x22,),1,(0x16,0x18,0x17))]:
         for attr in attrs:

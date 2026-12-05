@@ -33,7 +33,8 @@ def dissolve_pages(raw, chrrom, rooms, stops):
             # Keep the two neighboring columns for fine scroll and NMI latency.
             left=max(0,stop-31+step*4-2)
             names={t for column in room['columns'][left:stop+3] for t in column[:22]}
-            names.update(room['dissolve_actor_names'])
+            for x,editable in room['dissolve_columns'].items():
+                if left<=x<stop+3:names.update(editable)
             names.update((0,190,191))
             for t in names:
                 if t<192:live.setdefault(page+t//64,set()).add(t%64)
@@ -79,7 +80,7 @@ def fortress_gun(raw, room):
                 used+=1
             ids.append(which)
     room["chr"]=bytes(patterns)
-    room["dissolve_actor_names"]=set(ids)
+    room["dissolve_columns"]={world:set(ids)}
     ppu=0x2000+((world//32)&1)*0x400+(row+4)*32+world%32
     speed=struct.unpack_from("<16H",raw,0x47af)
     velocity=tuple(speed)+tuple((-v)&65535 for v in speed)

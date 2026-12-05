@@ -49,5 +49,9 @@ def big_core(chrrom,db,prepare=None):
            "big_pages":pages,"big_entry":native(0x7ed9,13),"big_stop":native(0x7ced,1),
            "big_duration":native(0x7cf0,2),"big_cadence":native(0x7e38,1),"big_steps":native(0x7e48,1),
            "big_muzzle_y":native(0x7e03,8)[::2],"big_muzzle_x":native(0x7e03,8)[1::2]}
+    from arena import unused_arena_cells
+    from stage6 import SKY_TILE
+    middle=unused_arena_cells(chrrom,[(p,pages[0]+1,pages[0]+2) for p in pages],tile_ids.tobytes(),pages[0],range(SKY_TILE,SKY_TILE+16))
+    middle.extend((p,i,64) for p in pages for i in [len(unique)] if i<64)
     return hull_table("big_hull",frames,db)+"".join(db(k,v) for k,v in table.items()),{"source":source["id"],"file":source["file"],
-            "size":list(image.size),"barriers":3,"chr_pages":pages,"intact_cells":source["details"]["used_cells"]}
+            "size":list(image.size),"barriers":3,"chr_pages":pages,"spare_cells":middle,"intact_cells":source["details"]["used_cells"]}

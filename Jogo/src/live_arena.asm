@@ -146,7 +146,7 @@ live_commit:
  sta visible_chr+1
  adc #1
  sta visible_chr+2
- adc #1
+ lda #COMMON_HUD
  sta visible_chr+3
  jmp @pages
 @sequel:

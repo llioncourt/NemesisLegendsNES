@@ -100,7 +100,7 @@ class BankData:
                 _,number,start,page=min(fits,key=lambda s:(s[0],s[1]))
                 addr=start+len(page);page.extend(data)
                 return number,addr
-        if bank>=31:
+        if bank>=30:
             raise ValueError(("VRC7 PRG storage exhausted",len(data),[BANK-len(q) for q in self.pages],{b:0xe000-s-len(t) for b,(s,t) in self.tails.items()}))
         if bank==len(self.pages):self.pages.append(bytearray())
         pos=len(self.pages[bank])
@@ -426,7 +426,8 @@ def main():
         room["chr"]=install_ink(room["chr"],inks[int(index>=12)])
     from latis_fields import shared_sprite_pages
     shared=shared_sprite_pages(ship_page[0],fifth_page,seventh_page,eighth_page)
-    shared.update({ship_page[1]+3:ship_page[0]+3,59:47,60:46})
+    shared.update({ship_page[1]+3:ship_page[0]+3,59:47,60:46,
+                   sequel_page:ship_page[0],second_page:ship_page[0],second_page+3:sequel_page+3})
     p4_const+=db('p4_obj_pages',[shared.get(p,p) for p in p4_obj_regs])
     data=BankData()
     unique=compile_rooms(rooms,chrrom,data)
@@ -454,8 +455,9 @@ def main():
     inc+=f"BRIEF_OBJ = {zoom_page}\nBRIEFING_SHIP_POSE = {len(assembled_poses)-2}\n"
     inc+=f"SECOND_ROOM = 12\nSECOND_TURRET = {turret_pose}\n"
     inc+=db("sequel_palette",turret_palette)+db("sequel_sprite_page",[sequel_page])
-    core_pages,core_tables,core_meta=core_graphics(chrrom,db,arena_page)
-    p2_pages,p2_boss,boss2_evidence=mothership(chrrom,db,arena_page)
+    inc+=db("sequel_obj_registers",[shared.get(p,p) for base in (sequel_page,second_page) for p in range(base,base+4)])
+    core_pages,core_tables,core_meta=core_graphics(chrrom,db,arena_page,rooms[0]['hud_page'])
+    p2_pages,p2_boss,boss2_evidence=mothership(chrrom,db,arena_page,rooms[0]['hud_page'])
     p2_boss+=p2_animation
     return_cart=Planet()
     burst=[return_cart.word(11,a) for a in (0xadbe,0xadc7)]
@@ -581,6 +583,12 @@ def main():
     inc+=db('room_field_last',[p5_fourth if i==21 else len(chrrom)//1024 if i==23 else r['hud_page'] for i,r in enumerate(rooms)])
     chrrom.extend(cr_fourth)
     spares=brief_meta.pop('spare_cells')+core_meta.pop('spare_cells')+boss2_evidence.pop('spare_cells')
+    spares+=big_report.pop('spare_cells')
+    for page in [*core_meta.pop('unused_huds'),big_report['chr_pages'][0]+3]:
+        hud=rooms[0]['hud_page']
+        if chrrom[page*1024:(page+1)*1024]!=chrrom[hud*1024:(hud+1)*1024]:raise ValueError(('HUD alias',page,hud))
+        chrrom[page*1024:(page+1)*1024]=bytes(1024)
+        spares.append((page,1,64))
     extras=[]
     field_pages={p for room0 in rooms for p in (room0['chr_page'],room0['chr_tail'],room0['chr_tail']+1,room0['hud_page'])}
     for page,slot,end in title_spares(v5_graphics,old[16+4*BANK:]):
@@ -610,6 +618,15 @@ def main():
         spares.append((zoom_page+n//64,n%64,n%64+1))
     import re
     end_bg=int(re.search(r"END_BG = (\d+)",ending).group(1))
+    debris_chr=int(re.search(r"END_SPRITES = (\d+)",ending).group(1))
+    spares.append((debris_chr,16,64))
+    # Only the first three pages of the first bonus tileset are mapped.
+    # Its fourth page is the same HUD already selected through COMMON_HUD.
+    bonus_hud=rooms[8]['chr_page']+3
+    if bonus_hud in field_pages or chrrom[1024*bonus_hud:1024*(bonus_hud+1)]!=rooms[0]['chr'][3072:]:
+        raise ValueError("Unused bonus HUD page")
+    chrrom[1024*bonus_hud:1024*(bonus_hud+1)]=bytes(1024)
+    spares.append((bonus_hud,1,64))
     for n in range(256):
         if n*16>=len(bytes(chrrom[1024*end_bg:1024*(end_bg+4)]).rstrip(b"\0")):
             spares.append((end_bg+n//64,n%64,n%64+1))
@@ -639,6 +656,15 @@ def main():
     from latis_story import film_cart, story_screens, film_cues
     film_directory,film_names,film_proof=film_cart(atlas,data,db,story_screens())
     latis_tables+=latis_arena_tables+film_directory+film_cues(film_names,data,db)
+    from gofer_story import caption_cart
+    gofer_captions,gofer_caption_ids,gofer_caption_dir=caption_cart(atlas,data,db)
+    from gofer_fields import compile_courses
+    gofer=compile_courses(atlas,data)
+    gofer_directory=data.add(b''.join(f['address'] for f in gofer))
+    gofer_tables=f"GOFER_BANK = 35\nGOFER_DIR_BANK = {gofer_directory[0]}\nGOFER_DIR = {gofer_directory[1]}\n"
+    from gofer_art import battle_program,native_actor_tables
+    gofer_guards,gofer_guard_proof=battle_program(atlas,data,db)
+    gofer_tables+=gofer_guards+native_actor_tables(db)+gofer_captions
     menu_table+=menu_screens(db,logo)+escape_picture(db,rooms[7],256+fortress_meta["fort_stop"][0])
     cinema_tables+=db('cin_msx_stage',[r['native_stage'] for r in next_worlds])
     p5_data+=db('home_world',[r['native_stage'] for r in next_worlds])
@@ -687,6 +713,7 @@ def main():
         (temp/"p5_actors.inc").write_text(p5_data,encoding="ascii")
         (temp/"cr_tables.inc").write_text(cr_data,encoding="ascii")
         (temp/"latis_tables.inc").write_text(latis_tables,encoding="ascii")
+        (temp/"gofer_tables.inc").write_text(gofer_tables,encoding="ascii")
         (temp/"vn_tables.inc").write_text(vn_data,encoding="ascii")
         (temp/"p7_tables.inc").write_text(p7_data,encoding="ascii")
         (temp/"p5_cells.inc").write_text(p5_shapes,encoding="ascii")
@@ -709,14 +736,18 @@ def main():
         (temp/"forge_tables.inc").write_text(menu_table,encoding="ascii")
         (temp/"actor_tables.inc").write_text(actor_tables,encoding="ascii")
         (temp/"briefing_tables.inc").write_text(brief_tables,encoding="ascii")
-        for name in ("latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
+        for name in ("gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
             shutil.copyfile(GAME/"src"/name,temp/name)
         modules=assemble("flight.asm","flight.bin",temp)
         bridge=assemble("start.asm","start.bin",temp)
-        for slot,part in ((34,-4),(33,-3),(32,-2),(31,-1)):
+        first,end_obj=min(shared),max(shared)+1
+        (temp/'obj_registers.inc').write_text(f'OBJ_FIRST = {first}\nOBJ_END = {end_obj}\n'+
+              db('obj_page_map',[shared.get(i,i) for i in range(first,end_obj)]),encoding='ascii')
+        obj_decoder=assemble('obj_registers.asm','obj_registers.bin',temp)
+        for slot,part in ((34,-5),(33,-4),(32,-3),(31,-2),(30,-1)):
             end=(part+1)*BANK or None
             data.pages[slot]=bytearray(modules[part*BANK:end])
-        extra=modules[BANK*MODULE_BANKS+1000:-4*BANK]
+        extra=modules[BANK*MODULE_BANKS+1000:-5*BANK]
         if len(extra)!=0x1d00+0x1800+92+28:raise ValueError(("Factory PRG layout",len(extra)))
         for dest,start,blob in ((title,BANK+0x100,extra[:0x1d00]),(title,2*BANK+0x800,extra[0x1d00:0x3500]),(fixed,0x428,extra[0x3500:0x355c]),(fixed,0x4a4,extra[0x355c:])):
             if any(x!=255 for x in dest[start:start+len(blob)]):raise ValueError("Occupied V5 PRG window")
@@ -733,6 +764,9 @@ def main():
         title_irq=fixed[0x2ca:0x2f8]
         if title[BANK+0xca:BANK+0xf8]!=b"\xff"*len(title_irq):raise ValueError("Title IRQ bank")
         title[BANK+0xca:BANK+0xf8]=title_irq
+        if len(obj_decoder)>0xe2a9-0xe247 or title_nmi[-1]!=0x40 or title_irq[-1]!=0x40:
+            raise ValueError('Fixed OBJ selector overlaps a V5 interrupt target')
+        fixed[0x247:0x247+len(obj_decoder)]=obj_decoder
         fixed[-2:]=bytes.fromhex("caa0")
         if fixed[0x196:0x19d]!=bytes.fromhex("a90085074ca5e1") or fixed[0x1b00:0x1b00+len(bridge)]!=b"\xff"*len(bridge):
             raise ValueError("Title entry changed")
@@ -809,6 +843,10 @@ def main():
         report["nemesis2_return_five"]=verify_return_five(rom,labels,rooms[21],report["nemesis2_cutscenes"],11+len(data.pages))
         from latis_audit import verify as verify_latis
         report["salamander"]=verify_latis(rom,labels,latis,latis_bosses,film_names,film_proof)
+        from gofer_audit import verify as verify_gofer
+        report["nemesis3_fields"]=verify_gofer(rom,gofer_directory,gofer)
+        from gofer_audit import verify_ending
+        report["nemesis3_ending"]=verify_ending(rom,labels,gofer_caption_ids,gofer_caption_dir)
         report["nemesis2_homeworld"]=verify_homeworld(rom,labels,rooms[27],report["nemesis2_cutscenes"])
         report["stage8_audit"]=verify_eighth(rom,labels,5+len(data.pages))
         for name,content in [("Nemesis_Legends_VRC7_N8.nes",rom),("verificacao.json",json.dumps(report,ensure_ascii=False,indent=2).encode("utf-8"))]:

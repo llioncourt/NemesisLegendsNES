@@ -147,37 +147,7 @@ flow_set_obj:
  jmp p4_obj_video
 @normal:
  ldx flow_obj_page
- cpx #SPRITE_H
- bcc @shared
- cpx #S7_OBJECTS
- bcc @private
- cpx #S8_OBJECTS+1
- bcc @shared
-@private:
- txa
- sta $c000
- clc
- adc #1
- sta $c010
- adc #1
- sta $d000
- adc #1
- cpx #SPRITE_V
- bne @final
- lda #SPRITE_H+3
-@final:
- sta $d010
- rts
-@shared:
- lda #SPRITE_H
- sta $c000
- inx
- stx $c010
- inx
- stx $d000
- lda #SPRITE_H+3
- sta $d010
- rts
+ jmp $e247
 
 p2_fast_column:
  lda #$a4

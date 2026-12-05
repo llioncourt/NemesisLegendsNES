@@ -85,6 +85,7 @@ lat_start_arena:
  sta lat_arena_head,y
  tya
  bne @header
+lat_prepare_arena:
  ldy lat_scratch
  ldx #0
 @part:
@@ -148,6 +149,10 @@ lat_arena_stream:
  bne @fight
  lda lat_arena_pending
  bne @return
+ lda gofer_on
+ beq @legacy_row
+ jmp gofer_arena_row
+@legacy_row:
  ldx lat_arena_cursor
  lda #32
  cpx #21
@@ -211,6 +216,10 @@ lat_arena_stream:
  sta lat_boss_id
  lda #2
  sta lat_arena_cam
+ lda gofer_on
+ beq @advance
+ rts
+@advance:
  jmp lat_read_path
 @attack:
  inc lat_boss_age
@@ -406,7 +415,9 @@ lat_arena_publish:
  bne @write
  sty lat_arena_pending
  lda lat_arena_cursor
- cmp #22
+ sec
+ sbc #1
+ cmp lat_field_rows
  bne @map
  lda #2
  sta lat_arena_mode

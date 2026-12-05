@@ -69,7 +69,7 @@ check_save:
  cmp #$4e
  bne @bad
  lda state_sram+2,x
- cmp #35
+ cmp #46
  bcs @bad
  eor state_sram+1,x
  eor #$b6

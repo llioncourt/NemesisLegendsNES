@@ -227,7 +227,8 @@ def verify_second(rom,labels,end,room,obj_page,upper):
     assert read(end+18,'p2_sectors',16)==p.block(14,p.word(14,0x99cb),16)
     assert ptr(3,'checkpoint',14)==p.word(1,0x694e)-31
     assert [at(3,'exit_normal',i) for i in (12,13,14,15)]==[14,14,16,16]
-    sprite_chr=b''.join(page(obj_page+i) for i in range(4))
+    from latis_fields import sequel_objects
+    sprite_chr=sequel_objects(rom,labels,1)
     vr=V.sprites_de_la_fase(2)
     sprites=[formation(actor,rec,attr,1)[1] for actor,records,attr in [(3,(8,9,10),0),(6,(0x16,0x18,0x17),0x22)] for rec in records]
     for k,pats in ((13,p.block(2,0x9beb,6)),(12,p.block(2,0x9b48,4)),(29,bytes([p.block(0,0x4f45+7*29+4,1)[0]]))):

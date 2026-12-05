@@ -454,11 +454,8 @@ lat_film_preview:
  beq @complete
  jmp latis_next_preview
 @complete:
- jsr blank_field
- lda #END_CODE_BANK
- sta $9000
- jsr forge_quiet
- jmp $e000
+ lda #35
+ jmp gofer_commit
 lat_ending_music:
  db LAT_MUSIC_END0,LAT_MUSIC_END1
 

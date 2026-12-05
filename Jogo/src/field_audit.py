@@ -128,7 +128,7 @@ def verify_field(rom, labels, end_bank, rooms, routes, output):
     cp=table(3,"core_chr_pages",40)
     variants=[[get_bg([r["chr_page"],*range(r["chr_tail"],r["chr_tail"]+3)]) for r in rooms[:12]],
               [get_bg([r['chr_page'],r['chr_tail'],r['chr_tail']+1,r['hud_page']]) for r in rooms[12:]],
-              [get_bg([p,*range(big[0]+1,big[0]+4)]) for p in big]+[get_bg(cp[i:i+4]) for i in range(0,40,4)]]
+              [get_bg([p,big[0]+1,big[0]+2,rooms[0]['hud_page']]) for p in big]+[get_bg(cp[i:i+4]) for i in range(0,40,4)]]
     variants[0].extend(get_bg([p,p+1,p+2,table(3,"dissolve_hud",1)[0]]) for p in table(3,"dissolve_chr",16))
     first_pal=table(3,"sprite_palettes",16)
     boss_pal=table(bank,"arena_obj_inks",8)
@@ -138,7 +138,7 @@ def verify_field(rom, labels, end_bank, rooms, routes, output):
     select=table(end_bank+5,"live_burst_page",5)
     if select[0]!=0xa9 or select[2:]!=bytes.fromhex("8d10d0"):
         raise ValueError("Arena burst OBJ page")
-    sprite_sets=[get_bg(pages4(ship)),get_bg(pages4(sequel)),get_bg([ship,ship+1,ship+2,select[1]])]
+    sprite_sets=[get_bg(pages4(ship)),get_bg(table(3,"sequel_obj_registers",4)),get_bg([ship,ship+1,ship+2,select[1]])]
     variants=[[bg+sprite_sets[i] for bg in group] for i,group in enumerate(variants)]
     art=[tiles_nes(v[0]) for v in variants]
     records=catalogue(donor,"cnrom")

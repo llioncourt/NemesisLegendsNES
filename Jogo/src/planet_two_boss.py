@@ -27,7 +27,7 @@ def battle_pixels(stage=2):
     return p,np.stack(states),desc,(dx,dy,dx2),hp,step
 
 
-def mothership(chrrom,db,prepare):
+def mothership(chrrom,db,prepare,hud=None):
     p,frames,desc,(dx,dy,dx2),hp,step=battle_pixels()
     n,h,w,_=frames.shape
     assert (n,h,w)==(10,128,96)
@@ -67,6 +67,7 @@ def mothership(chrrom,db,prepare):
         pat=packed_tile(np.where(ink[:,None],1+bits,0))
         for page in pages:page[(156+j)*16:(157+j)*16]=pat
     patch=prepare(bytes(tiles),attr,palette,0,0,2,normal)
+    first_private=len(chrrom)//1024
     installed={bytes(chrrom[k:k+1024]):k//1024 for k in range(0,len(chrrom),1024)};regs=[]
     for page in pages:
         decorated=patch(bytes(page))
@@ -81,6 +82,11 @@ def mothership(chrrom,db,prepare):
     data+=''.join(db(k,v) for k,v in dict(p2_desc=desc,p2_colors=palette,p2_damage=[max(0,z-1)//step for z in range(hp+2)],
         p2_muzzle_y=[v[0] for v in muzzles],p2_muzzle_x=[v[1] for v in muzzles]).items())
     data+=f'P2_HP = {hp+1}\nP2_DOOR_Y = {dy}\nP2_BARRIER_X = {dx}\nP2_CORE_X = {dx+dx2}\n'
+    from arena import unused_arena_cells
+    middle=unused_arena_cells(chrrom,[regs[i:i+4] for i in range(0,len(regs),4)],tiles,first_private,range(156,160))
+    if hud is not None:
+        if any(chrrom[p*1024:(p+1)*1024]!=chrrom[hud*1024:(hud+1)*1024] for p in regs[3::4]):raise ValueError('Second mothership HUD')
+        regs[3::4]=[hud]*len(regs[3::4])
     return db('p2_chr_pages',regs),data,dict(source=p.cart['sha256'],descriptor=desc.hex(),full_hits=hp+1,
         damage_frames=n,muzzles=[list(v) for v in muzzles],raster_hash=hashlib.sha256(frames.tobytes()).hexdigest(),
-        spare_cells=[(i,moving,64) for i in sorted(set(regs[::4]))])
+        spare_cells=middle+[(i,moving,64) for i in sorted(set(regs[::4]))])

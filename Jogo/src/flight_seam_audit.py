@@ -91,7 +91,9 @@ def verify_handoffs(rom, labels, end_bank, rooms):
         pos=code.index(op(0x99,0x201))-2
         if code[pos]!=0xa9 or not code[pos+1]&1: raise ValueError('Missing 8x16 scrolling star')
         tile=code[pos+1]&254
-        addr=chr_start+1024*page+tile*16
+        register=tile//64
+        physical=(data(3,'sequel_obj_registers',4)[register] if page==data(3,'sequel_sprite_page',1)[0] else page+register)
+        addr=chr_start+1024*physical+(tile%64)*16
         if rom[addr:addr+32]!=bytes(8)+b'\x10'+bytes(23): raise ValueError('MSX star pattern changed')
     for i,bias in enumerate(biases):
         if bias&3: raise ValueError(('Unaligned attributes',i))

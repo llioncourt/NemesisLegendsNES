@@ -227,7 +227,8 @@ def verify_seventh(n8,L,end):
             if not np.array_equal(expect,actual):raise ValueError(('Cannon tiles',t))
     for p,mask in enumerate((254,252,248,240,224,192,128,0)):
         scene=sheet(value(3,'dissolve_chr',p))
-        names={0,*read(3,'gun_tiles',6)}
+        names={0}
+        if stop-33+p*4<=wx<stop+3:names.update(read(3,'gun_tiles',6))
         for x in range(stop-31+p*4-2,stop+3):names.update(source_columns[x][:22])
         for tile in names:
             for k in range(16*tile,16*(tile+1)):

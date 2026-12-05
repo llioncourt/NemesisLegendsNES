@@ -198,13 +198,31 @@ def encode_field(f,atlas,storage):
     if placed is None:raise ValueError(("Salamander CHR allocation",f.stage,len(tiles)))
     regs,lookup=placed
     mapped=np.array([lookup[t] for t in tiles],np.uint8)[grid]
+    blocks,strips,sb,strip_table,block_table=store_grid(mapped,attrs,codes>=f.threshold,storage)
+    def add(payload):
+        return struct.pack('<BH',*storage.add(payload))
+    paths=bytearray()
+    for r in f.route:
+        if r[0]==WAVE:paths.extend(struct.pack('<BHH',*r))
+        elif len(r)==3:paths.extend(struct.pack('<BBBH',r[0]|128,r[1],r[2],0))
+        else:paths.extend(struct.pack('<BHH',*r,0))
+    cx,cy=f.first_camera
+    header=bytes(regs)+palette+struct.pack('<HHHHB',cx-x0,cy-y0,grid.shape[1],grid.shape[0],sb)
+    header+=strip_table+block_table+add(paths+b'\0')+add(f.sectors)+b''.join(add(packet) for packet in f.lists)
+    header+=struct.pack('<HBBB',f.checkpoint,f.threshold,lookup[tiles[0]],blocks)
+    return add(header),dict(source=f,origin=(x0,y0),codes=codes,grid=grid,attributes=attrs,
+                            sheet=sheet,palette=palette,regs=regs,blocks=blocks,
+                            stripes=strips,header=header)
+
+
+def store_grid(mapped,attrs,walls,storage):
     blocks={};strips={};stripes=[]
-    for x in range(0,grid.shape[1],4):
+    for x in range(0,mapped.shape[1],4):
         strip=[]
-        for y in range(0,grid.shape[0],4):
+        for y in range(0,mapped.shape[0],4):
             quadrants=attrs[y//2:y//2+2,x//2:x//2+2].flat
             color=sum(int(v)<<(2*i) for i,v in enumerate(quadrants))
-            solid=sum(int(code>=f.threshold)<<i for i,code in enumerate(codes[y:y+4,x:x+4].flat))
+            solid=sum(int(wall)<<i for i,wall in enumerate(walls[y:y+4,x:x+4].flat))
             rec=mapped[y:y+4,x:x+4].tobytes()+bytes([color])+struct.pack('<H',solid)
             strip.append(blocks.setdefault(rec,len(blocks)))
         raw=bytes(strip)
@@ -216,21 +234,10 @@ def encode_field(f,atlas,storage):
     # in the PPU producer and keep each data object inside its 8 KiB window.
     data=b''.join(strips)
     sb,sa=storage.add(data)
-    stride=grid.shape[0]//4
+    stride=mapped.shape[0]//4
     strip_table=b''.join(struct.pack('<H',sa+stride*i) for i in stripes)
     block_table=add(b''.join(blocks))
-    paths=bytearray()
-    for r in f.route:
-        if r[0]==WAVE:paths.extend(struct.pack('<BHH',*r))
-        elif len(r)==3:paths.extend(struct.pack('<BBBH',r[0]|128,r[1],r[2],0))
-        else:paths.extend(struct.pack('<BHH',*r,0))
-    cx,cy=f.first_camera
-    header=bytes(regs)+palette+struct.pack('<HHHHB',cx-x0,cy-y0,grid.shape[1],grid.shape[0],sb)
-    header+=add(strip_table)+block_table+add(paths+b'\0')+add(f.sectors)+b''.join(add(packet) for packet in f.lists)
-    header+=struct.pack('<HBBB',f.checkpoint,f.threshold,lookup[tiles[0]],len(blocks))
-    return add(header),dict(source=f,origin=(x0,y0),codes=codes,grid=grid,attributes=attrs,
-                            sheet=sheet,palette=palette,regs=regs,blocks=len(blocks),
-                            stripes=len(strips),header=header)
+    return len(blocks),len(strips),sb,add(strip_table),block_table
 
 
 def native_tables(decks,tracks,music_base,db):
@@ -284,3 +291,9 @@ def fields(atlas,storage):
     for stage in (7,6,5,3,2,4,1):
         decks[stage]=encode_field(terrain(source_rom,stage),atlas,storage)
     return [decks[s] for s in sorted(decks)]
+
+def sequel_objects(image,labels,index=0):
+    chr_at=16+image[4]*16384
+    pos=16+3*8192+(labels['sequel_obj_registers']&8191)+4*index
+    regs=image[pos:pos+4]
+    return b''.join(image[chr_at+p*1024:chr_at+(p+1)*1024] for p in regs)

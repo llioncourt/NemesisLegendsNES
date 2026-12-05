@@ -82,7 +82,10 @@ def compile_fortress(raw, room, db):
     if used>FIRST_PAIR*2:
         raise ValueError(("Fortress tiles overlap fixed effects",used))
     room["chr"]=bytes(built)
-    room["dissolve_actor_names"]={t for panel in panels for t in panel[-1]}
+    room["dissolve_columns"]={}
+    for x,y,width,height,names in panels:
+        for dx in range(width):
+            room["dissolve_columns"].setdefault(x+dx,set()).update(names[dx*height:(dx+1)*height])
     meta={"fort_start":[entry&255],"fort_door":[door&255],"fort_stop":[final_stop&255],
           "fort_hold":raw[0x483b:0x483d],"fort_y_limit":[u(0x8864)],
           "fort_aim":bytes(u(0x8b2c+i) for i in range(32)),

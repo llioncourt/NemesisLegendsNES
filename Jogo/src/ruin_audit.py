@@ -29,8 +29,8 @@ def verify_ruins(rom,labels,end,rooms,report):
     page=val(3,'room_chr',16)
     assert page==val(3,'room_chr',18)
     bg=rom[chr0+page*1024:chr0+page*1024+4096]
-    obj=val(3,'sequel_sprite_page')
-    sheet=rom[chr0+obj*1024:chr0+obj*1024+4096]
+    from latis_fields import sequel_objects
+    sheet=sequel_objects(rom,labels)
     sv=V.de_la_fase(3)
     @lru_cache(None)
     def native(code,band):

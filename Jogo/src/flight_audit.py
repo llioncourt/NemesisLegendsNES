@@ -99,7 +99,7 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
     allowed=set(range(0x104,0x107))|set(range(0x16a,0x170))|set(range(0x196,0x199))|set(range(0x1b00,0x1b00+len((temp/"start.bin").read_bytes())))|{0x1ffa,0x1ffb,0x1ffe,0x1fff}
     modules=(temp/"flight.bin").read_bytes()
     fixed_module=25*8192
-    extensions=modules[fixed_module+1000:-4*8192]
+    extensions=modules[fixed_module+1000:-5*8192]
     for bank,address,part in [(1,0xc100,extensions[:0x1d00]),(2,0xc800,extensions[0x1d00:0x3500])]:
         original=ref[16+8192*bank+(address&8191):16+8192*bank+(address&8191)+len(part)]
         if any(b!=255 for b in original) or prg(bank,address,len(part))!=part:raise ValueError("Factory PRG overlays V5 code")
@@ -107,6 +107,12 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
         if want[start:start+len(chunk)]!=b"\xff"*len(chunk) or fixed[start:start+len(chunk)]!=chunk:
             raise ValueError("Field effects must occupy unused V5 fixed PRG")
         allowed.update(range(start,start+len(chunk)))
+    selector=(temp/"obj_registers.bin").read_bytes()
+    if len(selector)>0x2a9-0x247 or fixed[0x247:0x247+len(selector)]!=selector:
+        raise ValueError("Fixed OBJ bank selection")
+    for register in (0xc000,0xc010,0xd000,0xd010):
+        if selector.count(bytes((0x8d,register&255,register>>8)))!=1:raise ValueError("OBJ mapper register")
+    allowed.update(range(0x247,0x247+len(selector)))
     if any(fixed[i]!=want[i] for i in range(8192) if i not in allowed):
         raise ValueError("V5 fixed code changed outside the entry and NMI vector")
     if fixed[0x104:0x107]!=bytes.fromhex('2070fb') or fixed[0x16a:0x170]!=bytes.fromhex('2040fb4c90e1'):

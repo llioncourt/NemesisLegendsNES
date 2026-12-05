@@ -1061,6 +1061,41 @@ latis_enter:
 
 ; Fifteen bytes extend each campaign journal slot. Store the checksum before
 ; the existing save routine commits its marker. Slot offsets remain compatible.
+gofer_save_room:
+ cmp #255
+ beq gofer_save_end
+ ; The journal lives in the old flight window. Remap it while this code is
+ ; executing at $C000, then restore the late chapter kernel through its gate.
+ sta room
+ cmp room_reached
+ bcc @slot
+ sta room_reached
+@slot:
+ cmp #35
+ bne @commit
+ lda gofer_on
+ bne @commit
+ ldx #6
+ lda #0
+@clean:
+ sta lat_inventory+8,x
+ dex
+ bpl @clean
+ lda lat_frames
+ and #3
+ sta lat_relic_seed
+@commit:
+ lda #4
+ sta $8010
+ jsr save_progress
+ jmp latis_resume
+
+gofer_save_end:
+ lda #4
+ sta $8010
+ jsr save_progress
+ jmp $e000
+
 lat_fresh_state:
  ldx #14
  lda #0

@@ -49,7 +49,7 @@ def packed_tile(pixels):
     return np.packbits(np.vstack((p & 1, (p >> 1) & 1)), axis=1).tobytes()
 
 
-def encode_background(image):
+def encode_background(image, *, max_tiles=256):
     """Assign four NES attribute palettes to actual 16x16 quadrants of an MSX map."""
     image = image.convert("RGB")
     width, height = image.size
@@ -87,12 +87,12 @@ def encode_background(image):
     remap = np.array([errors[:,p].argmin(axis=1) for p in used], dtype=np.uint8)
     mapped = remap[expanded[:,:,None,None], tiles]
     patterns = {bytes(16): 0}
-    grid = np.zeros(tiles.shape[:2],dtype=np.uint8)
+    grid = np.zeros(tiles.shape[:2],dtype=np.uint8 if max_tiles==256 else np.uint16)
     for (y,x) in np.ndindex(grid.shape):
         value = packed_tile(mapped[y,x])
         if value not in patterns:
-            if len(patterns) == 256:
-                raise ValueError(f"{image.size}: map requires more than 256 BG tiles")
+            if max_tiles is not None and len(patterns) >= max_tiles:
+                raise ValueError(f"{image.size}: map requires more than {max_tiles} BG tiles")
             patterns[value] = len(patterns)
         grid[y,x] = patterns[value]
     from hud import hud_source

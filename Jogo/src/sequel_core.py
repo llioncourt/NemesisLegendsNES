@@ -8,7 +8,7 @@ from PIL import Image
 from assets import BASE, RGB, cartridge, encode_background, packed_tile
 
 
-def core_graphics(chrrom,db,prepare=None):
+def core_graphics(chrrom,db,prepare=None,hud=None):
     row,raw=cartridge("MSX","gradius2")
     root=BASE/"BaseMSX/AssetsROM"/row["id"]
     index=json.loads((root/"lista.json").read_bytes())["assets"]
@@ -57,6 +57,7 @@ def core_graphics(chrrom,db,prepare=None):
     if prepare:
         patch=prepare(artmap.tobytes(),attr,palette,18,12,1,indexed)
         tables=[patch(bytes(t)) for t in tables]
+    first_private=len(chrrom)//1024
     pages={};page_table=[]
     for table in tables:
         for offset in range(0,4096,1024):
@@ -72,6 +73,13 @@ def core_graphics(chrrom,db,prepare=None):
           "core_muzzle_x":[c[1]&255 for c in cannon],"core_muzzle_dir":[c[2] for c in cannon]}
     source_code=hull_table("core_hull",indexed,db)+"".join(db(k,v) for k,v in vals.items())
     source_code+=f"CORE_HP = {hp}\nCORE_WINDOW = {struct.unpack_from('<H',raw,reg+0x94a)[0]}\n"
+    from arena import unused_arena_cells
+    middle=unused_arena_cells(chrrom,[page_table[i:i+4] for i in range(0,len(page_table),4)],artmap.tobytes(),first_private)
+    private_huds=set(page_table[3::4])
+    if hud is not None:
+        if any(chrrom[p*1024:(p+1)*1024]!=chrrom[hud*1024:(hud+1)*1024] for p in private_huds):raise ValueError("Mothership HUD")
+        page_table[3::4]=[hud]*len(page_table[3::4])
     return db("core_chr_pages",page_table),source_code,{"msx_shapes":[a["id"] for a in assets],"hits":hp,
         "muzzles":len(cannon),"boarding_ticks":300,"unique_chr_pages":len(pages),
-        "spare_cells":[(i,changing,64) for i in sorted(set(page_table[::4]))]}
+        "unused_huds":sorted(private_huds-{hud}) if hud is not None else [],
+        "spare_cells":middle+[(i,changing,64) for i in sorted(set(page_table[::4]))]}

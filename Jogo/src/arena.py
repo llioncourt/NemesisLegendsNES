@@ -90,6 +90,23 @@ def compile_arena(rooms, routes, tiles, attributes, palette, ox, oy, style, fram
     return b"".join(patterns), out, handoff
 
 
+def unused_arena_cells(cart, windows, hull, first_private, reserved=()):
+    """Free only blank, unnamed cells in private middle windows of these arenas."""
+    occupied=set(hull)|set(reserved)|{0,190,191}
+    cells=set()
+    for regs in windows:
+        for reg in (1,2):
+            page=regs[reg]
+            if page<first_private:continue
+            for slot in range(1,64):
+                tile=reg*64+slot
+                start=1024*page+16*slot
+                # Every named scenery pattern is nonempty in the compiled atlas.
+                if tile not in occupied and not any(cart[start:start+16]):
+                    cells.add((page,slot,slot+1))
+    return sorted(cells)
+
+
 def arena_patterns(table,scenery):
     start=ARENA_TILE*16
     if any(table[start:start+len(scenery)]):

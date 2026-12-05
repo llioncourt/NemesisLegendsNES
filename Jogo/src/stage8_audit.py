@@ -244,13 +244,16 @@ def verify_eighth(n8,labels,end):
     def window(page):
         return n8[origin+page*1024:origin+(page+3)*1024]
     plain=window(val(3,'room_chr',7))
-    ids={0}
-    for i in range(len(panels)):
-        ids.update(read(bank,ptr(bank,'fort',i),val(bank,'fort_width',i)*val(bank,'fort_height',i)))
+    edits={}
+    for i,(x,y,w,h,source) in enumerate(panels):
+        names=read(bank,ptr(bank,'fort',i),w*h)
+        for dx in range(w):edits.setdefault(x+dx,set()).update(names[dx*h:(dx+1)*h])
     for pose,mask in enumerate((254,252,248,240,224,192,128,0)):
         sheet=window(val(3,'dissolve_chr',8+pose))
-        names=ids.copy()
-        for x in range(stop-33+4*pose,stop+3):names.update(columns[x][:22])
+        names={0}
+        for x in range(stop-33+4*pose,stop+3):
+            names.update(columns[x][:22])
+            names.update(edits.get(x,()))
         for tile in names:
             for line in range(16):
                 k=16*tile+line

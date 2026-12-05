@@ -64,12 +64,44 @@ lat_sign=$a1
 
  jmp lat_start
  jmp lat_film_preview
+
+gofer_film_entry:
+ pha
+ jsr blank_field
+ lda #GOFER_BANK
+ sta $9000
+ pla
+ jmp gofer_preview
+
+gofer_begin:
+ jsr blank_field
+ ldx #GOFER_BANK
+ stx $9000
+ jmp gofer_mount
+
+gofer_commit:
+ pha
+ jsr blank_field
+ lda #FLOW_BANK
+ sta $9000
+ pla
+ jmp gofer_save_room
+
  pad $a047,$ff
  jmp lat_nmi
  pad $a0ca,$ff
  jmp lat_irq
 
 lat_start:
+ lda room
+ cmp #35
+ bcc @salamander
+ jmp gofer_begin
+@salamander:
+ lda #0
+ sta gofer_on
+ lda #21
+ sta lat_field_rows
  sei
  ldx #$ff
  txs
@@ -263,7 +295,7 @@ lat_prime:
  jsr lat_next_yrow
  inc lat_row
  lda lat_row
- cmp #21
+ cmp lat_field_rows
  bcc @preload
  lda #0
  sta lat_off
@@ -374,7 +406,7 @@ lat_row_strip:
  rts
 
 lat_column_strip:
- lda #21
+ lda lat_field_rows
  sta lat_dim
 @cell:
  jsr lat_sample
@@ -616,19 +648,32 @@ lat_nmi:
  tya
  pha
  bit $2002
- bpl @return
+ bmi @vertical
+ jmp @return
+@vertical:
  inc lat_frames
  lda lat_film_mode
  beq @field
+ cmp #2
+ bne @plates
+ jsr gofer_wr_text_nmi
+ jmp @return
+@plates:
  jsr lat_film_vblank
  jmp @return
 @field:
+ lda gofer_on
+ beq @single
+ jsr gofer_wr_vblank
+ jmp @mirroring
+@single:
  lda #0
  sta $f000
  lda #67
  sta $e010
  lda #2
  sta $f000
+@mirroring:
  lda #$82
  sta $e000
  lda #$a0
@@ -686,6 +731,17 @@ lat_irq:
  pla
  rti
 @field:
+ lda gofer_on
+ beq @footer
+ txa
+ pha
+ jsr gofer_wr_raster
+ pla
+ tax
+ bcs @footer
+ pla
+ rti
+@footer:
  lda #0
  sta $f000
  lda #$83
@@ -774,7 +830,10 @@ lat_camera:
 
 lat_move_view:
  sta lat_motion
+ lda gofer_on
+ bne @shift
  jsr lat_field_events
+@shift:
  lda lat_motion
  cmp #2
  beq @up

@@ -185,7 +185,9 @@ def verify_revision(rom,labels,end_bank,report,output):
                 ref_stage=option_frame(player,record,stage)[1]
                 if ref_stage.tobytes()!=ref.tobytes():raise ValueError(("Option source stage",stage,player,step))
             for pal,page in ((fixed("sprite_palettes",16),sprite_page),(fixed("sequel_palette",16),fixed("sequel_sprite_page",1)[0])):
-                patterns=tiles_nes(bytes(4096)+chr_page(page,4096))
+                from latis_fields import sequel_objects
+                sheet=chr_page(page,4096) if page==sprite_page else sequel_objects(rom,labels)
+                patterns=tiles_nes(bytes(4096)+sheet)
                 colors=np.frombuffer(pal,np.uint8)
                 render=oam(index,key["details"]["origin"])
                 if render.size!=ref.size or render.tobytes()!=ref.tobytes():raise ValueError(("Option CHR/OAM",player,step,page))

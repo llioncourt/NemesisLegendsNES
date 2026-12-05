@@ -17,7 +17,8 @@ def verify_combat(rom,labels,end,report,output):
     p=report["ship_pose_count"];stage2=p+len(report["encounter_poses"]);arm=stage2-23
     combat=end+3
     first=data(3,"ship_axis_page",1)[0];second=data(3,"sequel_sprite_page",1)[0]
-    tiles={page:pattern(page) for page in (first,second)}
+    from latis_fields import sequel_objects
+    tiles={first:pattern(first),second:tiles_nes(bytes(4096)+sequel_objects(rom,labels))}
     pals={first:np.frombuffer(data(3,"sprite_palettes",16),np.uint8),
           second:np.frombuffer(data(3,"sequel_palette",16),np.uint8)}
     def sprite(i,page):
@@ -75,7 +76,7 @@ def verify_combat(rom,labels,end,report,output):
         tile=np.frombuffer(tileset,np.uint8).reshape(h//8,12)
         for f in range(forms):
             if name=="big":
-                planes=data(bank,"big_pages",forms);pages=[planes[f],*range(planes[0]+1,planes[0]+4)]
+                planes=data(bank,"big_pages",forms);pages=[planes[f],planes[0]+1,planes[0]+2,data(3,'room_chr',1)[0]+3]
             else:pages=data(3,"core_chr_pages",4*forms)[4*f:4*f+4]
             chrset=b"".join(rom[chr_base+1024*g:chr_base+1024*(g+1)] for g in pages)
             ink=tiles_nes(chrset)[tile].transpose(0,2,1,3).reshape(h,96)!=0
