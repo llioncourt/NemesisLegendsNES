@@ -26,7 +26,10 @@ gofer_direction=$7395
 gofer_sun_count=$7396
 gofer_saved_input=$7397
 gofer_shot_dir=$7398
-gofer_restart_col=$7399
+gofer_restart_col=$7399          ; active right edge, 16 bits
+gofer_reentry=$739b
+gofer_entry_x=$739c
+gofer_priming=$739d
 gofer_group_of=$6390              ; one of four source formation records per actor
 gofer_group_tag=$63a0
 gofer_group_alive=$63a4
@@ -45,12 +48,18 @@ gofer_map_bits=lat_inventory+8
 gofer_revisit=lat_inventory+9
 
 gofer_mount:
- lda #31
- bne gofer_pick_origin
+ ldy #0
+ lda #GOFER_FIRST_COLUMN
+ bne gofer_byte_origin
 gofer_vortex_restart:
+ ldy #1
  lda #GOFER_VORTEX_COLUMN
+gofer_byte_origin:
+ ldx #0
 gofer_pick_origin:
  sta gofer_restart_col
+ stx gofer_restart_col+1
+ sty gofer_reentry
  sei
  ldx #255
  txs
@@ -75,7 +84,6 @@ gofer_pick_origin:
  stx lat_y+1
  stx lat_py
  stx lat_px
- stx lat_scroll+1
  stx lat_arena_reg
  stx lat_arena_cam
  stx lat_arena_pending
@@ -107,16 +115,8 @@ gofer_pick_origin:
  sta gofer_on
  lda #22
  sta lat_field_rows
- lda gofer_restart_col
- sta lat_scroll
- sec
- sbc #31
- sta lat_x
- lda #64
- sta lat_shipx
- sta gofer_deadline
- lda #80
- sta lat_shipy
+ lda #8
+ jsr gofer_auxiliary
  lda #$40
  sta $4017
  lda #0
@@ -197,6 +197,8 @@ gofer_pick_origin:
  bne @course
  jmp gofer_picker
 @course:
+ lda #7
+ jsr gofer_auxiliary
  jsr gofer_gate
  dw lat_read_path
  lda lat_stage
@@ -341,11 +343,15 @@ gofer_frame:
  sta lat_motion
  inc lat_anim
  jsr gofer_camera
+ ldx #0
+ stx lat_pilot
  jsr gofer_gate
- dw lat_pilots
+ dw lat_move_pilot
  jsr gofer_purchase
  jsr gofer_door_touch
  jsr gofer_flight_combat
+ lda #10
+ jsr gofer_auxiliary
 @draw:
  jsr gofer_render
  jsr gofer_gate
@@ -401,6 +407,7 @@ gofer_camera:
  bne @move
  inc lat_scroll+1
 @move:
+ jsr gofer_slide_door
  jsr gofer_events
  lda #1
  jsr gofer_gate
@@ -463,7 +470,11 @@ gofer_events:
  inx
  cpx #4
  bcc @list
+ bit gofer_priming
+ bmi @primed
  jmp gofer_sector
+@primed:
+ rts
 gofer_strides:
  db 3,4,4,3
 gofer_high_mask:
@@ -475,7 +486,7 @@ gofer_dispatch:
  cpx #2
  beq @door
  bcs @piece
- lda #248
+ lda gofer_entry_x
  sta gofer_at
  cpx #0
  bne @mobile
@@ -517,7 +528,7 @@ gofer_dispatch:
  and lat_taken,y
  bne @done
  stx gofer_door
- lda #248
+ lda gofer_entry_x
  sta gofer_dx
  lda gofer_data+3
  sta gofer_dy
@@ -542,7 +553,7 @@ gofer_dispatch:
  lda gofer_data+1
  and #248
  sta gofer_piece_y,x
- lda #248
+ lda gofer_entry_x
  sta gofer_piece_x,x
  lda #0
  sta gofer_piece_age,x
@@ -564,14 +575,14 @@ gofer_door_touch:
  clc
  adc #10
  cmp #9
- bcs @scroll
+ bcs @done
  lda lat_shipx
  sec
  sbc gofer_dx
  clc
  adc #9
  cmp #13
- bcs @scroll
+ bcs @done
  ldx gofer_door
  lda gofer_mask,x
  ldy gofer_mask_byte,x
@@ -623,17 +634,19 @@ gofer_door_touch:
  adc #14
  tax
  jmp @board
-@erase:
- lda #0
- sta gofer_door
+@done:
  rts
-@scroll:
- lda lat_motion
+
+gofer_slide_door:
+ lda gofer_door
  beq @done
  lda gofer_dx
  sec
  sbc #8
- bcc @erase
+ bcs @update
+ lda #0
+ sta gofer_door
+@update:
  sta gofer_dx
 @done:
  rts
@@ -1127,21 +1140,7 @@ gofer_launch_boss:
  sta brief_patch_ptr
  lda #>lat_arena_head
  sta brief_patch_ptr+1
- lda gofer_guard_bank,x
- ldx #GOFER_BANK
- ; Copy the common header, then the exact number of seven-byte weak parts.
- ldy #33
- jsr fixed_far_copy
- lda lat_arena_head+21
- asl a
- asl a
- asl a
- sec
- sbc lat_arena_head+21
- clc
- adc #33
- tay
- ldx lat_target
+ ldy gofer_guard_size,x
  lda gofer_guard_bank,x
  ldx #GOFER_BANK
  jsr fixed_far_copy
@@ -2119,7 +2118,8 @@ lat_install_sampler:
  dex
  cpx #255
  bne @copy
- rts
+ lda #9
+ jmp gofer_auxiliary
 lat_sampler_source:
  base $6300
 lat_mapped_cell:
@@ -2198,6 +2198,13 @@ lat_mapped_cell:
 @ink:
  and #3
  sta lat_color
+ rts
+gofer_prime_event:
+ ldx #GOFER_BANK
+ stx $9000
+ jsr gofer_events
+ ldx #GOFER_AUX_BANK
+ stx $9000
  rts
 lat_sampler_end:
  base lat_sampler_source+(lat_sampler_end-$6300)

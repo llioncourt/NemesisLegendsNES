@@ -59,8 +59,7 @@ lat_film_clock:
  lda lat_film_song
  jsr fm_score_step
 @buttons:
- jsr lat_poll_pad
- rts
+ jmp lat_poll_pad
 
 lat_film_vblank:
  lda #0

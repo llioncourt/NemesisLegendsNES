@@ -235,9 +235,7 @@ lat_arena_stream:
  lda #2
  sta lat_arena_cam
  lda gofer_on
- beq @advance
- rts
-@advance:
+ bne @return
  jmp lat_read_path
 @attack:
  inc lat_boss_age

@@ -78,7 +78,7 @@ def db(name, values):
                                    for i in range(0,len(data),24))
 
 
-GOFER_AUX_START = 0xdc00
+GOFER_AUX_START = 0xda20
 
 
 def data_capacity(index):
@@ -92,7 +92,7 @@ class BankData:
         # Once the 35 data windows are occupied, use the explicitly reserved
         # tails of switchable modules. The assembler checks each boundary.
         self.tails = {bank:(start,bytearray()) for bank,start in
-                      ((35,0xdf40),(37,0xc930),(38,0xdd30),(40,0xdeb0),(41,0xdf40),
+                      ((35,0xdf50),(37,0xc930),(38,0xdd30),(40,0xdeb0),(41,0xdf40),
                        (42,0xd740),(44,0xddd0),(45,0xd410),(46,0xdbd0),
                        (47,0xd610),(48,0xcb10),(49,0xcb10),(50,0xcb10),
                        (51,0xcb10),(52,0xd610),(53,0xd790),(54,0xd5d0),
@@ -903,6 +903,8 @@ def main():
         report["nemesis3_cinema"]=verify_narrative(rom,labels,gofer_caption_ids,films,len(film_names),gofer_opening_proof)
         report["nemesis2_homeworld"]=verify_homeworld(rom,labels,rooms[27],report["nemesis2_cutscenes"])
         report["stage8_audit"]=verify_eighth(rom,labels,5+len(data.pages))
+        from campaign_route import verify as verify_campaign_route
+        report["campaign_route"]=verify_campaign_route(rom,labels,gofer_directory,gofer,report)
         for name,content in [("Nemesis_Legends_VRC7_N8.nes",rom),("verificacao.json",json.dumps(report,ensure_ascii=False,indent=2).encode("utf-8"))]:
             tmpfile=temp/name; tmpfile.write_bytes(content);os.replace(tmpfile,output/name)
         for name in ("nemesis-fase-4.png","nemesis-fase-3.png","pausa.png","fase-2-inimigos.png","inicio-nemesis.png","explosoes-gradius.png","nemesis-voo.png","naves-life-force.png","nemesis2-naves.png","nemesis2-voo.png","inimigos-gradius-ii.png","silicon-forge.png","theater-mode.png","option-gradius-ii-j1.png","option-gradius-ii-j2.png"):

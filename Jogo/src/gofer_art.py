@@ -146,6 +146,8 @@ def battle_program(atlas,storage,db,final_field):
     out=''
     for j,n in enumerate(('bank','lo','hi')):
         out+=db('gofer_guard_'+n,[([refs[i][0],refs[i][1]&255,refs[i][1]>>8][j] if i in refs else 0) for i in range(18)])
+    by_id={r['id']:len(r['header'])-1 for r in report}
+    out+=db('gofer_guard_size',[by_id.get(k,0) for k in range(18)])
     return out,report,final_tables
 
 
@@ -156,6 +158,8 @@ def native_actor_tables(db):
     for i,key in ((1,'hp'),(2,'height'),(3,'width')):
         out+=db('gofer_actor_'+key,[0]+[w(0xa489+7*t+i) for t in range(1,75)])
     out+=db('gofer_wing_y',w.raw(0x7442,8))+db('gofer_wing_drop',w.raw(0x743a,8))
+    retry=source().win(BANKS_19)
+    out+=f'GOFER_FIRST_COLUMN = {retry.word(0xa970)}\n'
     out+=f'GOFER_VORTEX_COLUMN = {w.word(0x62ec)}\nGOFER_VORTEX_BEGIN = {w.word(0x85cf)}\n'
     out+=db('gofer_formation_time',w.raw(0x7088,4))
     out+=f'GOFER_GROUP_SIZE = {w(0x7066)}\nGOFER_METER_SIZE = {w(0x6a07)-1}\n'

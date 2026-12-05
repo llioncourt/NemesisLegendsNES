@@ -15,9 +15,7 @@ lat_hidden_last=$7368
 
 lat_pilot_inventory:
  lda gofer_on
- beq @stored
- lda gofer_restart_col
- cmp #31
+ and gofer_reentry
  beq @stored
  rts
 @stored:

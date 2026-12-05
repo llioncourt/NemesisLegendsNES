@@ -17,6 +17,26 @@ gofer_aux_dispatch:
  bne @workshop
  jmp gofer_final_prepare
 @workshop:
+ cmp #6
+ bne @columns
+ jmp gofer_retry_origin
+@columns:
+ cmp #7
+ bne @view
+ jmp gofer_prime_window
+@view:
+ cmp #8
+ bne @bay
+ jmp gofer_prime_camera
+@bay:
+ cmp #9
+ bne @pilot_art
+ jmp gofer_pilot_bounds
+@pilot_art:
+ cmp #10
+ bne @diagram
+ jmp gofer_hull_contact
+@diagram:
  cmp #2
  beq gofer_aux_pilot
  ; Select the original kit and secret level already chosen by the campaign.
@@ -389,6 +409,114 @@ gofer_final_spawn:
  sta lat_phase,x
  sta lat_face,x
  sta gofer_kind_flags,x
+ rts
+
+; RC-764 p19:A957 compares the source checkpoint strictly against the current
+; right edge. The first column after equality still starts at $20.
+gofer_hull_contact:
+ lda lat_safe
+ beq @hull
+ dec lat_safe
+ rts
+@hull:
+ lda lat_shipy
+ clc
+ adc #8                         ; RC-764 p04:991B
+ sta obj_y
+ lda lat_shipx
+ sta obj_x
+ and #7
+ cmp #4
+ bcs @nose
+ jsr lat_aux_probe
+ lda lat_solid
+ bne @hit
+@nose:
+ lda lat_shipx
+ clc
+ adc #8
+ sta obj_x
+ jsr lat_aux_probe
+ lda lat_solid
+ beq @clear
+@hit:
+ lda #0
+ sta lat_pilot
+ jmp lat_hit_pilot
+@clear:
+ rts
+
+gofer_pilot_bounds:
+ ldx gofer_on
+ lda gofer_pilot_right,x
+ sta lat_right_limit
+ lda gofer_pilot_top,x
+ sta lat_top_limit
+ lda gofer_pilot_bottom,x
+ sta lat_bottom_limit
+ rts
+
+gofer_prime_camera:
+ lda gofer_restart_col
+ sta lat_scroll
+ sec
+ sbc #31
+ sta lat_x
+ lda gofer_restart_col+1
+ sta lat_scroll+1
+ sbc #0
+ sta lat_x+1
+ lda #64
+ sta lat_shipx
+ sta gofer_deadline
+ lda #80
+ sta lat_shipy
+ rts
+
+gofer_retry_origin:
+ ldy #1
+ lda lat_hdr+51
+ cmp lat_scroll+1
+ bcc @checkpoint
+ bne @begin
+ lda lat_hdr+50
+ cmp lat_scroll
+ bcs @begin
+@checkpoint:
+ ldx lat_hdr+51
+ lda lat_hdr+50
+ rts
+@begin:
+ ldx #0
+ lda #GOFER_FIRST_COLUMN
+ rts
+
+; p00:5236 primes 32 columns, including guns, scripted mobiles, doors and
+; scenery. Normal sector timers start only after the initial picture is ready.
+gofer_prime_window:
+ lda #128
+ sta gofer_priming
+ lda lat_x
+ sta lat_scroll
+ lda lat_x+1
+ sta lat_scroll+1
+ lda #0
+ sta gofer_entry_x
+@column:
+ jsr gofer_prime_event
+ lda gofer_entry_x
+ cmp #248
+ beq @done
+ clc
+ adc #8
+ sta gofer_entry_x
+ inc lat_scroll
+ bne @column
+ inc lat_scroll+1
+ bne @column
+@done:
+ lda #0
+ sta gofer_priming
  rts
 
 gofer_final_prepare:

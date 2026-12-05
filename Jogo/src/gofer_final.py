@@ -83,6 +83,8 @@ def final_screen(ref,db):
     regs=[ref['final_regs'][i] for i in (0,4,8)]
     walls=art['walls'];cleared=mapped('clears')
     out=db('gofer_final_clean',cleared)
+    out+=db('gofer_pilot_right',[240,w(0x81e8)])+db('gofer_pilot_top',[4,w(0x81cb)-w(0x81d3)])
+    out+=db('gofer_pilot_bottom',[160,w(0x81d1)-w(0x81d3)])
     out+=db('gofer_final_raster',[p for d in ref['final_regs'] for p in d])
     out+=db('gofer_final_clean_offset',np.cumsum([0]+[p[3]//8 for p in parts[:-1]]).tolist())
     out+=db('gofer_final_jaw_names',mapped('poses'))

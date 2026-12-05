@@ -104,6 +104,7 @@ gofer_purchase:
  cmp gofer_last_life
  beq @shield
  sta gofer_last_life
+ bcs @shield
  lda #0
  ldx #7
 @lost:
@@ -112,6 +113,13 @@ gofer_purchase:
  bpl @lost
  sta gofer_cursor
  jsr gofer_pack_gear
+ lda lat_stage
+ cmp #4
+ beq @meter
+ lda #6
+ jsr gofer_auxiliary
+ jmp gofer_pick_origin
+@meter:
  jmp gofer_prepare_hud
 @shield:
  lda lat_pshield

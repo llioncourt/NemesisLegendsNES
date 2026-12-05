@@ -61,6 +61,9 @@ lat_tx=$9e
 lat_ty=$9f
 lat_scratch=$a0
 lat_sign=$a1
+lat_right_limit=$a2
+lat_top_limit=$a3
+lat_bottom_limit=$a4
 
  jmp lat_start
  jmp lat_film_preview
@@ -100,6 +103,11 @@ gofer_auxiliary:
  plp
  rts
 
+lat_aux_probe:
+ jsr lat_wall
+ ldx #GOFER_AUX_BANK
+ stx $9000
+ rts
  pad $a047,$ff
  jmp lat_nmi
 

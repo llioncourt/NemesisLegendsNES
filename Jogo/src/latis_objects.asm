@@ -186,9 +186,9 @@ lat_move_pilot:
  bcs @right
  lda #8
 @right:
- cmp #241
+ cmp lat_right_limit
  bcc @move_x
- lda #240
+ lda lat_right_limit
 @move_x:
  sta lat_shipx,x
  clc
@@ -197,13 +197,16 @@ lat_move_pilot:
  sta lat_fy,x
  lda lat_shipy,x
  adc lat_dy_hi,y
- cmp #4
+ cmp #$e0                    ; negative movement over the top screen edge
+ bcs @top
+ cmp lat_top_limit
  bcs @bottom
- lda #4
+@top:
+ lda lat_top_limit
 @bottom:
- cmp #161
+ cmp lat_bottom_limit
  bcc @move_y
- lda #160
+ lda lat_bottom_limit
 @move_y:
  sta lat_shipy,x
  rts
