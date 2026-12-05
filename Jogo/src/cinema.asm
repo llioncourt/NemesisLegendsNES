@@ -833,6 +833,28 @@ cin_finished:
  jmp cin_preview_done
 @campaign:
  lda cin_script
+ cmp #CIN_AFTERWORD
+ bne @latis
+ lda #CIN_LATIS_OPENING
+ jmp cin_start
+@latis:
+ cmp #CIN_LATIS_OPENING
+ bne @operation
+ lda #CIN_LATIS_1
+ jmp cin_start
+@operation:
+ cmp #CIN_LATIS_1
+ bcc @sequel
+ cmp #CIN_LATIS_3_JP
+ bcc @international
+ sec
+ sbc #CIN_LATIS_3_JP-3
+ jmp latis_enter
+@international:
+ sec
+ sbc #CIN_LATIS_1-1
+ jmp latis_enter
+@sequel:
  cmp #CIN_RETURN_EN
  beq @home
  cmp #CIN_RETURN_JP
@@ -1020,3 +1042,14 @@ cin_initial_cells:
  bne @write
  rts
 
+
+latis_enter:
+ clc
+ adc #27
+ sta room
+ cmp room_reached
+ bcc @save
+ sta room_reached
+@save:
+ jsr save_progress
+ jmp latis_resume

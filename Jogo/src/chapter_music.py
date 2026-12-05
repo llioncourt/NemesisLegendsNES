@@ -1,7 +1,7 @@
 """Compile the three PSG and five SCC score lanes for native APU/VRC7 playback."""
 from hashlib import sha256
 import json
-import struct
+from score_phrases import store_lane
 from assets import BASE, cartridge, catalogue
 from score import timeline
 
@@ -18,6 +18,7 @@ def chapter_music(storage, db, requests, kgc_ids):
         raise ValueError("Nemesis 2 story music request")
     scores = {int(a["id"].rsplit("-",1)[-1],16):a for a in catalogue(row,"audio") if a["category"]=="partituras"}
     refs, report = [], []
+    stored = {}
     for number in requests:
         a=scores[number]
         encoded=(BASE/a["file"]).read_bytes()
@@ -37,15 +38,38 @@ def chapter_music(storage, db, requests, kgc_ids):
                 command=bytes.fromhex(op)
                 if raw[off:off+len(command)]!=command:raise ValueError(("Music event",number,lane,pc))
             seq,loop=timeline(voice)
-            bank,addr=storage.add(seq+b"\0\0\0")
-            if loop is not None:
-                storage.write(bank,addr+len(seq)+1,struct.pack("<H",addr+loop))
-            refs.append((bank,addr))
+            key=bytes(seq),loop
+            if key not in stored:
+                bank,addr,_=store_lane(storage,seq,loop,2)
+                stored[key]=bank,addr
+            refs.append(stored[key])
             note_count+=len(voice["notes"])
         report.append({"request":number,"msx_score":a["id"],"source_header_offset":start,
                        "voices":list(voices),"notes":note_count})
     from kgc_native import compile_scores
     kgc_report=compile_scores(storage,refs,kgc_ids)
+    from latis_fields import source as latis_cart
+    latis,latis_raw=cartridge("MSX","salamander")
+    originals={int(a["id"].rsplit("-",1)[-1],16):a for a in catalogue(latis,"audio") if a["category"]=="partituras"}
+    numbers=sorted({r['track'] for stage in range(1,8) for r in latis_cart().music(stage)['records']}|{0x28,0x2f,0x30,0x31})
+    late_tracks=[]
+    for request in numbers:
+        a=originals[request];info=a['source'];payload=(BASE/a['file']).read_bytes()
+        if sha256(payload).hexdigest()!=a['sha256'] or latis_raw[info['header_file']:info['header_file']+len(bytes.fromhex(info['header']))]!=bytes.fromhex(info['header']):
+            raise ValueError(("Salamander score",request))
+        lanes={v['channel']:v for v in json.loads(payload)['channels']}
+        for ch in range(8):
+            if ch not in lanes:
+                refs.append((0,0));continue
+            for _,pc,op in lanes[ch]['original_events_tick_cpu_bytes']:
+                bank=info['bank_6000_8000_a000'][(pc-0x6000)//8192]
+                pos=bank*8192+(pc&8191);cmd=bytes.fromhex(op)
+                if latis_raw[pos:pos+len(cmd)]!=cmd:raise ValueError(("Salamander driver",pc))
+            seq,loop=timeline(lanes[ch]);key=bytes(seq),loop
+            if key not in stored:
+                bank,addr,_=store_lane(storage,seq,loop,2);stored[key]=bank,addr
+            refs.append(stored[key])
+        late_tracks.append({"request":request,"msx_score":a["id"],"voices":sorted(lanes)})
     freqs=[440*2**((n-69)/12) for n in range(128)]
     blocks=[min(7,max(0,n//12-1)) for n in range(128)]
     numbers=[min(511,round(f*2**(19-b)/(3579545/72))) for f,b in zip(freqs,blocks)]
@@ -73,4 +97,4 @@ def chapter_music(storage, db, requests, kgc_ids):
             lane[start]=pitch;lane[stop]=255
         out+=db("cin_radio_lane"+str(ch["channel"]),lane)
     out+=f"CIN_RADIO_LENGTH = {length}\n"
-    return out,report,kgc_report
+    return out,report,kgc_report,late_tracks

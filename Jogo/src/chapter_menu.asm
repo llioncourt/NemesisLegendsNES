@@ -69,7 +69,7 @@ check_save:
  cmp #$4e
  bne @bad
  lda state_sram+2,x
- cmp #ROOM_COUNT
+ cmp #35
  bcs @bad
  eor state_sram+1,x
  eor #$b6

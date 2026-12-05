@@ -1,0 +1,109 @@
+"""Independent readback from a finished iNES image for the RC-758 chapter."""
+import hashlib
+import struct
+
+import numpy as np
+from PIL import Image
+from assets import encode_background
+from flight_briefing import read_panel
+from latis_fields import BOSS, WAVE, CORE
+from latis_art import boss_image, boss_records
+
+
+def verify(rom,labels,decks,bosses,film_names,film_sources):
+    size=rom[4]*16384
+    if (rom[6]>>4 | (rom[7]&240),size,rom[5]*8192)!=(85,524288,262144):
+        raise ValueError("RC-758 campaign cartridge")
+    chrmem=np.frombuffer(rom[16+size:],np.uint8).reshape(256,64,16)
+    def read(bank,addr,n):
+        if not 0<=bank<64 or (addr&8191)+n>8192:raise ValueError(('Read crosses PRG',bank,addr,n))
+        pos=16+bank*8192+(addr&8191)
+        return rom[pos:pos+n]
+    def local(name,i,n=1):return read(36,labels[name]+i,n)
+    def ptr(label,index):
+        return local(label+'_bank',index)[0],local(label+'_lo',index)[0]+256*local(label+'_hi',index)[0]
+    def unpack(info,at):return struct.unpack_from('<BH',info,at)
+    def eq(a,b,label):
+        if not np.array_equal(a,b):raise ValueError(('RC-758 readback',label))
+    def colors(names,pages):return chrmem[np.asarray(pages)[names//64],names%64]
+    fields=[]
+    for i,(_,source) in enumerate(decks):
+        f=source['source'];head=read(*ptr('lat_heads',i),55)
+        regs=list(head[:4]);cx,cy,width,height,strip_bank=struct.unpack_from('<HHHHB',head,20)
+        eq((cx,cy),tuple(v-k for v,k in zip(f.first_camera,source['origin'])),('camera',i))
+        eq((height,width),source['codes'].shape,('dimensions',i));eq(head[4:20],source['palette'],('palette',i))
+        upper=read(*unpack(head,29),width//4*2)
+        dictionary=np.frombuffer(read(*unpack(head,32),19*head[54]),np.uint8).reshape(-1,19)
+        ids=np.array([list(read(strip_bank,entry[0],height//4)) for entry in struct.iter_unpack('<H',upper)]).T
+        block=dictionary[ids]
+        def grid(parts,step):return parts.transpose(0,2,1,3).reshape(height//4*step,width//4*step)
+        tiles=grid(block[:,:,:16].reshape(*ids.shape,4,4),4)
+        attrs=grid(((block[:,:,16,None]>>np.array([0,2,4,6]))&3).reshape(*ids.shape,2,2),2)
+        solid=grid(np.unpackbits(block[:,:,17:19],axis=2,bitorder='little').reshape(*ids.shape,4,4),4)
+        expected=np.frombuffer(source['sheet'],np.uint8).reshape(-1,16)[source['grid']]
+        eq(colors(tiles,regs),expected,('patterns',i));eq(attrs,source['attributes'],('quadrants',i))
+        eq(solid,source['codes']>=f.threshold,('walls',i));eq(head[52],f.threshold,('collision cutoff',i))
+        eq(int.from_bytes(head[50:52],'little'),f.checkpoint,('restart column',i))
+        count=[len(f.sectors)]
+        eq(read(*unpack(head,38),count[0]),f.sectors,('sectors',i))
+        for j,stream in enumerate(f.lists):
+            eq(read(*unpack(head,41+j*3),len(stream)),stream,('spawn bytes',i,j))
+            count.append((len(stream)-2)//(3 if j==0 else 4))
+        instructions=read(*unpack(head,35),len(f.route)*5+1)
+        if instructions[-1]!=0:raise ValueError('Missing route end')
+        for src,(op,x,y) in zip(f.route,struct.iter_unpack('<BHH',instructions[:-1])):
+            decoded=(op&127,x&255,x>>8) if op&128 else (op,x,y) if op==WAVE else (op,x)
+            eq(decoded,src,('route',i))
+        fields.append(dict(stage=i+1,width=width,height=height,verified_cells=width*height,
+                           populated_msx_cells=len(f.cells),sector_bytes=count[0],ground_spawns=count[1],
+                           main_placements=count[2],detour_placements=count[3],path=list(f.route),
+                           pattern_sha256=hashlib.sha256(expected.tobytes()).hexdigest()))
+    records=boss_records();encounters=[]
+    for spec in bosses:
+        b=spec['id'];stage=spec['stage'];bank,p=ptr('lat_arena',b-1)
+        h=read(bank,p,22);regs=list(h[:4]);nv,nparts=h[20:]
+        desc=read(bank,p+22,4*nv+7*nparts)
+        picture,donor=boss_image(stage,b)
+        ox,oy=spec['origin']
+        surface=Image.new('RGB',(256,max(176,(oy+picture.height+15)//16*16)))
+        surface.paste(picture,(ox,oy),picture)
+        screen,attributes,patterns,pal=encode_background(surface);eq(pal,h[4:20],('boss ink',b))
+        patterns=np.frombuffer(patterns,np.uint8).reshape(-1,16)
+        tops=[]
+        for top,sbank,addr in struct.iter_unpack('<BBH',desc[:4*nv]):
+            data=read(sbank,addr,720);tiles=np.frombuffer(data[:672],np.uint8).reshape(21,32)
+            eq(colors(tiles,regs),patterns[screen[top:top+21]],('boss PPU tiles',b,top))
+            bits=np.frombuffer(data[672:],np.uint8).reshape(6,8)
+            matrix=np.zeros((12,16),np.uint8)
+            for q in range(4):matrix[q//2::2,q%2::2]=(bits>>(2*q))&3
+            eq(matrix[:11],attributes[top//2:top//2+11],('boss attributes',b,top))
+            tops.append(top)
+        parts=list(struct.iter_unpack('<hHBBB',desc[4*nv:]))
+        eq(parts,[(ox+x,oy+y,w,hh,hp) for x,y,w,hh,hp in records[b]],('weak spots',b))
+        encounters.append(dict(encounter=b,stage=stage,source=donor,views=tops,damage_boxes=parts))
+    pictures=[]
+    import latis_story
+    from latis_story import story_screens
+    originals=story_screens()
+    # Directory location is read back from the native loader operands.
+    op=read(36,labels['lat_film_show'],260)
+    sub=op.index(bytes.fromhex('a5901869'))
+    lo=op[sub+4];hi=op[sub+10]
+    if op[sub+7:sub+10]!=bytes.fromhex('a59169') or op[sub+13]!=169:raise ValueError('Film directory literal')
+    bank=op[sub+14];start=lo+256*hi
+    for i,name in enumerate(film_names):
+        dir=read(bank,start+i*6,6)
+        native=read_panel(read,*unpack(dir,0));regs=read(*unpack(dir,3),32)
+        image=originals[name].convert('RGB')
+        grid,attrs,sheet,pal=encode_background(image);eq(native[1024:],pal,('film palette',name))
+        names=np.frombuffer(native[:960],np.uint8).reshape(30,32)
+        src=np.frombuffer(sheet,np.uint8).reshape(-1,16)
+        for j in range(8):
+            pages=list(regs[4*j:4*j+4]);lines=slice(3*j,3*j+3)
+            eq(colors(names[2:26][lines],pages),src[grid[lines]],('film cells',name,j))
+        quadrants=np.frombuffer(native[960:1024],np.uint8).reshape(8,8)
+        expanded=np.zeros((16,16),np.uint8)
+        for q in range(4):expanded[q//2::2,q%2::2]=(quadrants>>(2*q))&3
+        eq(expanded[1:13],attrs,('film attributes',name))
+        pictures.append(name)
+    return dict(fields=fields,encounters=encounters,film=pictures,validation='Static readback of mapper 85 image')

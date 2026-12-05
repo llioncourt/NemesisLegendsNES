@@ -78,6 +78,8 @@ def verify_cinema(rom,labels,end,proof,rooms,requests):
         represented.append(group)
     order=proof['order'];cues={};timing={}
     sounds=(0x3e,0x37,0x37,0x37,0x40,0x41,0x3f,0x40,0x41,None,0x38)
+    orders=['latis_opening',*(f'latis_{s}' for s in range(1,8)),*(f'latis_{s}_jp' for s in (3,4,5))]
+    sounds+=tuple(None for _ in orders)
     for i,name in enumerate(order):
         seq=proof['scripts'][name]
         addr=pointer('cin_script',i)
@@ -142,14 +144,16 @@ def verify_cinema(rom,labels,end,proof,rooms,requests):
         for start,release,pitch in lane['notes']:notes[start:release]=[pitch]*(release-start)
         require(heard==notes,('distress signal notes',lane['channel']))
     forge=end+2
-    routines=['theater_escape','theater_brief','cin_begin_bridge','cin_launch_bridge','theater_capture']
+    routines=['theater_escape','theater_brief','cin_begin_bridge','cin_launch_bridge','theater_capture','latis_preview_bridge']
     pointers=[entry('theater_entry_lo',i,forge)+256*entry('theater_entry_hi',i,forge) for i in range(len(routines))]
     require(pointers==[labels[name] for name in routines],'Theater playback vectors')
-    itinerary=[(routines[entry('theater_reel',i,forge)],entry('theater_argument',i,forge)) for i in range(26)]
+    itinerary=[(routines[entry('theater_reel',i,forge)],entry('theater_argument',i,forge)) for i in range(30+len(orders))]
     def cut(name):return ('cin_begin_bridge',order.index(name))
     expected=[('theater_escape',0),('theater_brief',10),('theater_brief',0),cut('intro_jp'),cut('pilot'),
               ('cin_launch_bridge',11)]+[('theater_capture',i) for i in range(14)]
     expected.extend(cut(key) for key in ('crystal','return_en','return_jp','ending_en','ending_jp','afterword'))
+    expected.extend(cut(key) for key in orders)
+    expected.extend(('latis_preview_bridge',i) for i in range(4))
     require(itinerary==expected,'complete Theater itinerary')
     require(prg(forge,'theater_solo',11)==bytes((0,0,0,1,2,4,5,6,21,23,20)),'individual entries and language pairs')
     code(forge,'theater_next','theater_exit',bytes((0xc9,len(itinerary))))   # stop after the final cut

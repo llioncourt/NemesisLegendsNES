@@ -68,23 +68,49 @@ def zoom_pilots(source, palette):
 
 
 def pack_panel(screen):
-    # Each nonzero pair repeats one tile. The terminator precedes the raw palette.
-    output=bytearray();i=0
-    while i<1024:
-        j=i+1
-        while j<min(1024,i+255) and screen[j]==screen[i]:j+=1
-        output.extend((j-i,screen[i]));i=j
-    return bytes(output)+b'\0'+screen[1024:]
+    if len(screen)!=1040:raise ValueError("Native story screen size")
+    out=bytearray();pos=0
+    while pos<1024:
+        stop=pos+1
+        while stop<min(1024,pos+127) and screen[stop]==screen[pos]:stop+=1
+        if stop-pos>=3:
+            out.extend((stop-pos,screen[pos]))
+        else:
+            stop=pos+1
+            while stop<min(1024,pos+128):
+                if stop+2<1024 and screen[stop]==screen[stop+1]==screen[stop+2]:break
+                stop+=1
+            out.append(127+stop-pos);out.extend(screen[pos:stop])
+        pos=stop
+    return bytes(out)+bytes([0])+screen[1024:]
 
 
 def read_panel(read,bank,addr):
     buf=bytearray()
-    while len(buf)<=1024:
+    while True:
         n=read(bank,addr,1)[0];addr+=1
         if not n:break
-        buf.extend(read(bank,addr,1)*n);addr+=1
+        if n&128:
+            size=n-127
+            buf.extend(read(bank,addr,size));addr+=size
+        else:
+            buf.extend(read(bank,addr,1)*n);addr+=1
+        if len(buf)>1024:raise ValueError("Overlong native story screen")
     if len(buf)!=1024:raise ValueError('Story nametable length')
     return bytes(buf)+read(bank,addr,16)
+
+
+def read_pose(read,base,patch):
+    screen=bytearray(read_panel(read,*base))
+    bank,addr=patch
+    if bank:
+        count=read(bank,addr,1)[0]
+        screen[1024:]=read(bank,addr+1,16)
+        for hi,lo,v in struct.iter_unpack('BBB',read(bank,addr+17,count*3)):
+            j=(hi-32)*256+lo
+            if not 0<=j<1024:raise ValueError("Native story patch bounds")
+            screen[j]=v
+    return bytes(screen)
 
 
 def briefing(chrrom,storage,db):
@@ -165,6 +191,7 @@ def briefing(chrrom,storage,db):
     spares=[]
     states=[]
     patches=[]
+    pose_hashes=[]
     for stage in stages:
         tag=f"historia-{stage:02d}-en"
         if stage==2:
@@ -207,7 +234,8 @@ def briefing(chrrom,storage,db):
             attrs=np.zeros((16,16),np.uint8);attrs[:15]=attr
             attr_bytes=(attrs[::2,::2]+4*attrs[::2,1::2]+16*attrs[1::2,::2]+64*attrs[1::2,1::2]).tobytes()
             screens.append(nt+attr_bytes+palette)
-            bank,addr=storage.add(pack_panel(screens[-1]))
+            if len(screens)==1:bank,addr=storage.add(pack_panel(screens[0]))
+            pose_hashes.append(sha256(screens[-1]).hexdigest())
             states.append((stage,len(sheets),bank,addr))
         # A patch describes all variable cells, so either hidden nametable can
         # be its starting point. Publish the new palette only after all writes.
@@ -273,5 +301,5 @@ def briefing(chrrom,storage,db):
     deadlines[0]=0  # English jumps directly to A090 with the original clock at zero.
     durations=[b-a for a,b in zip(deadlines,deadlines[1:])]+[168,100]
     tables.update(brief_dur_lo=[t&255 for t in durations],brief_dur_hi=[t>>8 for t in durations])
-    return f"BRIEF_STATES = {len(states)}\n"+"".join(db(k,v) for k,v in tables.items()),{"spare_cells":spares,"locale":"en","msx_story_panels":list(stages[:-1]),
+    return f"BRIEF_STATES = {len(states)}\n"+"".join(db(k,v) for k,v in tables.items()),{"spare_cells":spares,"pose_sha256":pose_hashes,"locale":"en","msx_story_panels":list(stages[:-1]),
         "ppu_states":len(states),"panel_durations_ticks":durations,"replaced_player_art_in_panels":[4,11],"portrait_msx_read":"p10:B06F, p09:A143/A15C","msx_rom":row["sha256"]}

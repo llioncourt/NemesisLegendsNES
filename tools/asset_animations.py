@@ -10,7 +10,7 @@ def animate(frames,milliseconds,loop):
         parts = detail["parts_y_tile_attr_x"]
         return min(p[3] for p in parts), min(p[0] for p in parts)
     anchors = [anchor(f) for f in frames]
-    imgs=[Image.open(ROOT/f["file"]).convert("RGBA") for f in frames]
+    imgs=[(f["picture"] if "picture" in f else Image.open(ROOT/f["file"])).convert("RGBA") for f in frames]
     x=min(v[0] for v in anchors);y=min(v[1] for v in anchors)
     w=max(a+im.width for (a,_),im in zip(anchors,imgs))-x;h=max(b+im.height for (_,b),im in zip(anchors,imgs))-y
     sequence=[]

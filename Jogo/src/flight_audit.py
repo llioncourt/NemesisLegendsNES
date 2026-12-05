@@ -1,4 +1,5 @@
 """Read back cartridge data just as the PPU and mapper will address it."""
+from hashlib import sha256
 import re
 import struct
 
@@ -45,8 +46,8 @@ def audit_briefing(rom, labels, table, prg, chr_start, palette, evidence, temp, 
     def records(prefix):
         banks=story(prefix+"bank",size);lo=story(prefix+"lo",size);hi=story(prefix+"hi",size)
         return [(b,l+h*256) for b,l,h in zip(banks,lo,hi)]
-    from flight_briefing import read_panel
-    states=[read_panel(prg,b,addr) for b,addr in records("brief_")]
+    from flight_briefing import read_pose
+    states=[read_pose(prg,base,patch) for base,patch in zip(records('brief_'),records('brief_patch_'))]
     patches=records("brief_patch_")
     starts=list(story("brief_first",11))+[size]
     for a,b in zip(starts,starts[1:]):
@@ -80,7 +81,7 @@ def audit_briefing(rom, labels, table, prg, chr_start, palette, evidence, temp, 
             picture.paste(ship,(x-ship.width//2,y-ship.height//2),ship)
             sheet.paste(picture,(256*player,240*row))
     sheet.resize((1024,960),Image.Resampling.NEAREST).save(temp/"nemesis2-naves.png")
-    return {"international_panels":10,"ppu_states":size,"player_closeup_pixel_matches":2,
+    return {"pose_sha256":[sha256(frame).hexdigest() for frame in states],"international_panels":10,"ppu_states":size,"player_closeup_pixel_matches":2,
             "source_pose":"horizontal/reto-a","sprite_chr_pages":pages,
             "max_animation_cells_per_vblank":32}
 
@@ -98,7 +99,7 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
     allowed=set(range(0x104,0x107))|set(range(0x16a,0x170))|set(range(0x196,0x199))|set(range(0x1b00,0x1b00+len((temp/"start.bin").read_bytes())))|{0x1ffa,0x1ffb,0x1ffe,0x1fff}
     modules=(temp/"flight.bin").read_bytes()
     fixed_module=25*8192
-    extensions=modules[fixed_module+1000:-3*8192]
+    extensions=modules[fixed_module+1000:-4*8192]
     for bank,address,part in [(1,0xc100,extensions[:0x1d00]),(2,0xc800,extensions[0x1d00:0x3500])]:
         original=ref[16+8192*bank+(address&8191):16+8192*bank+(address&8191)+len(part)]
         if any(b!=255 for b in original) or prg(bank,address,len(part))!=part:raise ValueError("Factory PRG overlays V5 code")

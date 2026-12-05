@@ -190,8 +190,9 @@ def verify_planet(n8,labels,end,upper_page,split):
     # Read both the blank launch and the chapter crest as real PPU data.
     def panel(i):
         b=entry(end,'brief_bank',i);a=address(end,'brief',i)
-        from flight_briefing import read_panel
-        return read_panel(prg,b,a)
+        from flight_briefing import read_pose
+        patch=(entry(end,'brief_patch_bank',i),address(end,'brief_patch',i))
+        return read_pose(prg,(b,a),patch)
     title=entry(end,'brief_first',10);launch=entry(end,'brief_first',11)
     source,vr=T.pantalla(False,True)
     source_logo=np.asarray(D.pinta(source,vr).crop((0,16,256,96))).any(axis=2)

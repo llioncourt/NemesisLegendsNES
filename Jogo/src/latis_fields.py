@@ -1,0 +1,278 @@
+"""Native Salamander fields from RC-758, including the companion-cartridge operation."""
+from dataclasses import dataclass
+from functools import lru_cache
+import struct
+
+import numpy as np
+from PIL import Image
+from hashlib import sha256
+from assets import cartridge, encode_background
+from extract_salamander_msx import Extractor, tile_indices, PAL
+
+RIGHT, UP, DOWN, LEFT, BOSS, WAVE, CORE = range(1, 8)
+
+
+def course(source, stage):
+    code = source.game
+    def operand(pc, op, width=1):
+        if code(pc) != op:
+            raise ValueError(("Salamander route instruction", hex(pc)))
+        return code(pc+1) if width == 1 else code.word(pc+1)
+    _, _, stop = source.route(stage)
+    main = UP if source.vertical(stage) else RIGHT
+    def forward(pc):
+        return main, operand(pc, 0x21, 2)
+    def turn(pc, start, end):
+        kind = {1: DOWN, 3: LEFT, 4: RIGHT}[operand(pc, 0x3e)]
+        return kind, operand(start, 0x2e), operand(end, 0x21, 2)
+    def boss(pc):
+        return BOSS, operand(pc, 0x2e)
+    tail = {
+        1: [turn(0x853d,0x8548,0x8542), forward(0x8559), turn(0x8567,0x8572,0x856c), forward(0x8583), boss(0x8591)],
+        2: [boss(0x85b1)], 3: [boss(0x85c5), boss(0x85ce)],
+        4: [turn(0x85e7,0x85f2,0x85ec), forward(0x8602), (WAVE,operand(0x8610,0xcd,2),operand(0x861a,0xcd,2)), boss(0x8622)],
+        5: [boss(0x8632)],
+        6: [turn(0x8651,0x865c,0x8656), forward(0x866d), turn(0x867b,0x8686,0x8680), forward(0x8697), boss(0x86a5), boss(0x86af)],
+        7: [(CORE,operand(0x86c5,0x3e)), forward(0x86d2), (CORE,operand(0x86e0,0x3e))]
+    }
+    return [(main,stop),*tail[stage]]
+
+
+def positions(window, table, stage, stride):
+    start = addr = window.word(table + 2 * stage)
+    while window.word(addr) != 65535:
+        addr += stride
+        if addr-start > 4096:
+            raise ValueError(("Unterminated spawn list", stage, hex(start)))
+    return window.raw(start, addr-start+2)
+
+
+@dataclass
+class Terrain:
+    stage: int
+    route: list
+    cells: dict
+    first_camera: tuple
+    sectors: bytes
+    lists: tuple
+    threshold: int
+    changes: list
+    checkpoint: int
+
+
+def terrain(src, stage):
+    _, rows, _ = src.terrain(stage)
+    _, detour = src.detour(stage,{})
+    start, end, _ = src.route(stage)
+    vertical = src.vertical(stage)
+    g, m = src.game, src.maps
+    if g.raw(0x88cb,3) != bytes.fromhex("112000") or g.raw(0x88da,3) != bytes.fromhex("3216e6"):
+        raise ValueError("Initial scroll and one-bit rotation")
+    incoming = g.word(0x88cc)-1
+    cx, cy = (0,-incoming) if vertical else (incoming-31,0)
+    first = cx,cy
+    cells = {}
+    def put(x,y,ch,s):
+        cells[x,y] = (ch,s)
+    def strip(scroll):
+        if start <= scroll < end:
+            p = scroll-start
+            return [c for c,_ in rows[-p-1]] if vertical else [row[p][0] for row in rows]
+        where = m((0x9e3f if vertical else 0x9e1f) + (scroll & 31))
+        return [0x50+(where&1) if i+1 == where else 0 for i in range(32 if vertical else 24)]
+    def advance(s):
+        if vertical:
+            for x,ch in enumerate(strip(s)):
+                put(cx+x,-s,ch,s)
+        else:
+            for y,ch in enumerate(strip(s)):
+                put(s,cy+y,ch,s)
+    for s in range(incoming-(20 if vertical else 31),incoming+1):
+        advance(s)
+    route=course(src,stage)
+    for rec in route:
+        kind = rec[0]
+        if kind in (BOSS,WAVE,CORE):
+            continue
+        if len(rec)==2:
+            for s in range(incoming+1,rec[1]+1):
+                advance(s)
+            incoming=rec[1]
+            if vertical: cy=-incoming
+            else: cx=incoming-31
+            continue
+        _,frm,to=rec
+        step=1 if to>frm else -1
+        for pos in range(frm+step,to+step,step):
+            if kind==DOWN:
+                cy+=1
+                for i,(ch,_) in enumerate(detour[-pos-1]):
+                    put(cx+i,cy+23,ch,incoming)
+            else:
+                cx+=step
+                x=cx if kind==LEFT else cx+31
+                for y,line in enumerate(detour):
+                    put(x,cy+y,line[pos][0],incoming)
+    last = max(rec[1] for rec in route if len(rec)==2 and rec[0] in (RIGHT,UP))
+    sector_start = m.word(0x8550+2*stage)
+    size = last//32+1
+    return Terrain(stage,route,cells,first,m.raw(sector_start,size),
+                   (positions(m,0x84ba,stage,3),positions(m,0x85d1,stage,4),positions(m,0x85df,stage,4)),
+                   g(0x88e2+stage),src.tranches(stage),g.word(0x88e8+stage*2))
+
+
+@lru_cache(maxsize=1)
+def source():
+    return Extractor(cartridge("MSX","salamander")[1], cartridge("MSX","gradius2")[1])
+
+
+def background(field):
+    x0=min(x for x,y in field.cells)//4*4
+    y0=min(y for x,y in field.cells)//4*4
+    w=(max(x for x,y in field.cells)-x0+4)//4*4
+    h=(max(y for x,y in field.cells)-y0+4)//4*4
+    codes=np.zeros((h,w),np.uint8)
+    surface=Image.new("P",(w*8,h*8))
+    surface.putpalette([ch for color in PAL for ch in color]+[0]*(768-48))
+    cache={}
+    for (x,y),(code,scroll) in field.cells.items():
+        codes[y-y0,x-x0]=code
+        tranche=max(i for i,(at,_) in enumerate(field.changes) if at<=scroll)
+        third=(y%24)//8 if field.route[0][0]==RIGHT else 0
+        key=(tranche,third,code)
+        if key not in cache:
+            pixels=tile_indices(field.changes[tranche][1],code,third)
+            cache[key]=Image.frombytes("L",(8,8),pixels)
+        surface.paste(cache[key],(8*(x-x0),8*(y-y0)))
+    grid, attrs, sheet, palette=encode_background(surface)
+    if grid.shape!=codes.shape: raise ValueError(("Field size",field.stage,grid.shape,codes.shape))
+    return (x0,y0),codes,grid,attrs,sheet,palette
+
+
+def shared_sprite_pages(first, fifth, seventh, eighth):
+    return {p: first+edge for base in (fifth,fifth+4,seventh,seventh+4,eighth)
+            for edge in (0,3) for p in (base+edge,)}
+
+
+def legacy_objects(rom, chr_start, base, canonical):
+    return b''.join(rom[chr_start+1024*p:chr_start+1024*(p+1)]
+                    for p in (canonical,base+1,base+2,canonical+3))
+
+
+def field_spares(rooms):
+    # These stationary interiors/bonus fields read their names only from the
+    # compiled columns. Protect every other consumer of an aliased window,
+    # the blank name, the common explosion pair and all nonblank patterns.
+    simple = {8,9,10,11,13,15,17,20,22,24,25}
+    # These four fields have materialized their dynamic enemy/effect patterns
+    # before this pass. Preserve both halves of every nonempty OBJ pair and the
+    # first blank tile in every PPU window, including aliases used by bosses.
+    flight = {0,1,3,5}
+    per_page = {}
+    for i,room in enumerate(rooms):
+        named = {t for col in room["columns"] for t in col[:22]}
+        for reg,page in enumerate((room['chr_page'],room['chr_tail'],room['chr_tail']+1)):
+            allow = set()
+            if i in simple:
+                for n in range(64):
+                    t=64*reg+n
+                    if 0<t<190 and t not in named and not any(room['chr'][16*t:16*(t+1)]):
+                        allow.add(n)
+            if i in flight:
+                raw=room['chr'][1024*reg:1024*(reg+1)]
+                first=next((n for n in range(64) if not any(raw[16*n:16*n+16])),64)
+                for n in range(1,64):
+                    t=64*reg+n
+                    if t>=190 or t in named or n==first:continue
+                    if i==5 and 136<=t<152:continue
+                    if not any(raw[16*(n&~1):16*(n&~1)+32]):allow.add(n)
+            if page in per_page:per_page[page].intersection_update(allow)
+            else:per_page[page]=allow
+    return {(page,n) for page,slots in per_page.items() for n in slots}
+
+
+def encode_field(f,atlas,storage):
+    (x0,y0),codes,grid,attrs,sheet,palette=background(f)
+    tiles=[sheet[16*n:16*(n+1)] for n in range(int(grid.max())+1)]
+    placed=atlas.assign(tiles)
+    if placed is None:raise ValueError(("Salamander CHR allocation",f.stage,len(tiles)))
+    regs,lookup=placed
+    mapped=np.array([lookup[t] for t in tiles],np.uint8)[grid]
+    blocks={};strips={};stripes=[]
+    for x in range(0,grid.shape[1],4):
+        strip=[]
+        for y in range(0,grid.shape[0],4):
+            quadrants=attrs[y//2:y//2+2,x//2:x//2+2].flat
+            color=sum(int(v)<<(2*i) for i,v in enumerate(quadrants))
+            solid=sum(int(code>=f.threshold)<<i for i,code in enumerate(codes[y:y+4,x:x+4].flat))
+            rec=mapped[y:y+4,x:x+4].tobytes()+bytes([color])+struct.pack('<H',solid)
+            strip.append(blocks.setdefault(rec,len(blocks)))
+        raw=bytes(strip)
+        stripes.append(strips.setdefault(raw,len(strips)))
+    def add(payload):
+        b,a=storage.add(payload)
+        return struct.pack('<BH',b,a)
+    # One seek per 4x4 tile. Absolute strip pointers avoid a multiplication
+    # in the PPU producer and keep each data object inside its 8 KiB window.
+    data=b''.join(strips)
+    sb,sa=storage.add(data)
+    stride=grid.shape[0]//4
+    strip_table=b''.join(struct.pack('<H',sa+stride*i) for i in stripes)
+    block_table=add(b''.join(blocks))
+    paths=bytearray()
+    for r in f.route:
+        if r[0]==WAVE:paths.extend(struct.pack('<BHH',*r))
+        elif len(r)==3:paths.extend(struct.pack('<BBBH',r[0]|128,r[1],r[2],0))
+        else:paths.extend(struct.pack('<BHH',*r,0))
+    cx,cy=f.first_camera
+    header=bytes(regs)+palette+struct.pack('<HHHHB',cx-x0,cy-y0,grid.shape[1],grid.shape[0],sb)
+    header+=add(strip_table)+block_table+add(paths+b'\0')+add(f.sectors)+b''.join(add(packet) for packet in f.lists)
+    header+=struct.pack('<HBBB',f.checkpoint,f.threshold,lookup[tiles[0]],len(blocks))
+    return add(header),dict(source=f,origin=(x0,y0),codes=codes,grid=grid,attributes=attrs,
+                            sheet=sheet,palette=palette,regs=regs,blocks=len(blocks),
+                            stripes=len(strips),header=header)
+
+
+def native_tables(decks,tracks,music_base,db):
+    from hud import field_hud
+    src=source()
+    inc="LAT_HEADER_SIZE = 55\nLAT_CODE_BANK = 36\n"
+    for i,k in enumerate(("bank","lo","hi")):
+        inc+=db('lat_heads_'+k,[p[i] for p,_ in decks])
+    inc+=db('lat_vertical',[int(src.vertical(i)) for i in range(1,8)])
+    inc+=db('lat_meter_row',field_hud()[1][1:25])
+    tunes=[m['request'] for m in tracks]
+    for tag,code in (('RADAR',0x2f),('END0',0x30),('END1',0x31)):
+        inc+=f"LAT_MUSIC_{tag} = {music_base+tunes.index(code)}\n"
+    rows=[src.music(i)['records'] for i in range(1,8)]
+    assert all(len(r)==2 and r[1]['until_scroll']==65535 for r in rows)
+    inc+=db('lat_track_lo',[r[0]['until_scroll']&255 for r in rows])+db('lat_track_hi',[r[0]['until_scroll']>>8 for r in rows])
+    for i in range(2):
+        inc+=db('lat_track_'+str(i),[music_base+tunes.index(r[i]['track']) for r in rows])
+    from latis_art import sector_types
+    g=src.game
+    inc+=db('lat_early_limit',g.raw(0x7007,7))+db('lat_early_kind',g.raw(0x704e,7))
+    inc+=f"LAT_GROUP_COUNT = {g(0x6fe4)}\nLAT_BURST_TIME = {src.rom[11*8192+(0xb53b&8191)]}\n"
+    inc+=db('lat_early_even',[g(0x7040),g(0x703f)])+db('lat_early_odd',[g(0x7045),g(0x7044)])
+    for name,k in [('life',1),('width',2),('height',3)]:
+        inc+=db('lat_actor_'+name,[0]+[g(0x6c5d+7*t+k) for t in range(1,66)])
+    inc+=db('lat_sectors_flat',[t for stage in range(1,8) for t in sector_types(src,stage)])
+    inc+=db('lat_sector_offset',[12*i for i in range(7)])
+    inc+=db('lat_wave_ports',g.raw(0x71a7,8))
+    inc+=db('lat_sector_delay',[0,g(0x7174),24,g(0x736a),g(0x72f8),24,g(0x7312),g(0x72c2)+1,90,g(0x724c),24,g(0x7246)])
+    vectors=[]
+    for v in range(16):
+        native=(v&1)*8+(v&2)*2+(v&4)//2+(v&8)//8
+        y,x=struct.unpack('<hh',src.gfx.raw(src.game.word(0x8455)+4*native,4))
+        vectors.append((x,y))
+    for k,axis in enumerate('xy'):
+        for name,shift in (('lo',0),('hi',8)):
+            inc+=db('lat_d'+axis+'_'+name,[(v[k]*(1+src.game(0x8471)+level))>>shift&255 for level in range(8) for v in vectors])
+    return inc
+
+
+def fields(atlas,storage):
+    decks={};source_rom=source()
+    for stage in (7,6,5,3,2,4,1):
+        decks[stage]=encode_field(terrain(source_rom,stage),atlas,storage)
+    return [decks[s] for s in sorted(decks)]

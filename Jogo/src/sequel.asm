@@ -69,7 +69,10 @@ sequel_music:
 sequel_gun_step:
  lda room
  cmp #P6_ROOM
+ beq @native_gun
+ cmp #27
  bne @standard
+@native_gun:
  ldy #10
  jmp cr_bridge
 @standard:

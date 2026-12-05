@@ -62,7 +62,11 @@ def verify_opening(rom, labels, end_bank, out):
     preload=read(4,"preload_meter",labels["paint_meter"]-labels["preload_meter"])
     enable = bytes.fromhex("a52909a08d00205860")
     capture = jsr("draw_all") + jsr("preload_meter")
-    if not enter.startswith(jsr("blank_field")) or not enter.endswith(enable) or capture not in enter:
+    guard=read(3,"campaign_blank",labels["latis_switch"]-labels["campaign_blank"])
+    blank=jsr("blank_field")
+    if guard!=bytes.fromhex("a511c91cb0034c")+blank[1:]+blank+bytes.fromhex("a9248d10804c00a0"):
+        raise ValueError("Ordinary and RC-758 entries must both force blank before changing kernels")
+    if not enter.startswith(jsr("campaign_blank")) or not enter.endswith(enable) or capture not in enter:
         raise ValueError("Room must upload both rows under forced blank before enabling NMI")
     nmi=read(4,"game_nmi",labels["game_rti"]-labels["game_nmi"])
     if jsr("arm_hud") not in nmi or bytes.fromhex("8d0320a5e58d1440") not in nmi or bytes.fromhex("a91e8d0120") not in nmi:

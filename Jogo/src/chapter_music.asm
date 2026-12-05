@@ -19,14 +19,34 @@ fm_score_step:
  beq @select
  lda fm_requested
  cmp fm_song
- beq @tick
+ bne @select
+ jmp @tick
 @select:
  lda #1
  sta fm_active
+ lda room
+ cmp #28
+ bcc @reset_chip
+ lda ending_mode
+ bne @reset_chip
+ ; The playfield IRQ controls one-screen mirroring here. Key off each FM
+ ; voice without changing the live CIRAM selection between raster splits.
+ ldx #4
+@key_off:
+ txa
+ ora #$20
+ sta fm_dest
+ lda #0
+ jsr fm_write
+ dex
+ bpl @key_off
+ jmp @pick_song
+@reset_chip:
  lda #$c0                 ; reset FM with both horizontal scroll pages distinct
  sta $e000
  and #$bf
  sta $e000
+@pick_song:
  lda fm_requested
  sta fm_song
  tay
@@ -100,12 +120,14 @@ fm_score_step:
  ldy fm_song
  cpy #KGC_FIRST
  bcc @legacy
+ cpy #LAT_MUSIC_FIRST
+ bcs @legacy
  jsr kgc_attack
  jmp @next
 @legacy:
  cpx #3
  bcs @expansion
- jsr play_note
+ jsr chapter_note
  jmp @next
 @expansion:
  jsr fm_set_pitch
@@ -114,6 +136,9 @@ fm_score_step:
  cpx #8
  bne @lane
  rts
+
+chapter_note:
+ include "apu_note.asm"
 
 fm_return_lo=$6e90
 fm_return_hi=$6e98

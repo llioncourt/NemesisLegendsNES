@@ -1,4 +1,19 @@
 ; The $8000 bank remains mapped while a shot or palette is read at $C000.
+campaign_blank:
+ lda room
+ cmp #28
+ bcs latis_resume
+ jmp blank_field
+latis_resume:
+ jsr blank_field
+ lda #LAT_CODE_BANK
+ sta $8010
+ jmp $a000
+
+latis_switch:
+ stx $8010
+ rts
+
 cin_read:
  sta $9000
  ldy #0

@@ -174,6 +174,8 @@ fm_read_event:
  lda fm_song
  cmp #KGC_FIRST
  bcc @pair
+ cmp #LAT_MUSIC_FIRST
+ bcs @pair
  iny
  lda (brief_ptr),y
  sta kgc_patch
@@ -212,11 +214,22 @@ brief_copy_table:
  jsr brief_byte
  tax
  beq @done
+ bmi @literal
  jsr brief_byte
 @run:
  sta $2007
  dex
  bne @run
+ jmp @pair
+@literal:
+ and #$7f
+ tax
+ inx
+@copy:
+ jsr brief_byte
+ sta $2007
+ dex
+ bne @copy
  jmp @pair
 @done:
  rts

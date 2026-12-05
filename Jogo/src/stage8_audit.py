@@ -159,7 +159,8 @@ def verify_eighth(n8,labels,end):
             eq(mask[dx],solid,('panel collision',i,dx))
     cold=code(4,'warm_room','read_column')
     sig=bytes.fromhex('e007d002a9')
-    obj=chr_sheet(cold[cold.index(sig)+len(sig)])
+    from latis_fields import legacy_objects
+    obj=legacy_objects(n8,off,cold[cold.index(sig)+len(sig)],val(3,'ship_axis_page'))
     patterns=[tiles_nes(s) for s in (bg,obj)]
     ink=RGB[np.frombuffer(read(3,'sprite_palettes',16),np.uint8).reshape(4,4)[:,1:]].astype(np.int32)
     dispatch=code(combat,'actor_test','local_interval')

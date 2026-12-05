@@ -75,7 +75,9 @@ def verify_fifth(rom,labels,end_bank,report):
     w=pair(3,'room_width',4)
     if grid.shape!=(22,w) or w!=520:raise ValueError('Source dimensions')
     seq=pair(3,'room_sequence',4);seqbank=byte(3,'room_sequence_bank',4)
-    bg=chrset(byte(3,'room_chr',4));objects=chrset(obj0),chrset(obj0+4)
+    from latis_fields import legacy_objects
+    bg=chrset(byte(3,'room_chr',4))
+    objects=[legacy_objects(rom,chroff,p,byte(3,'ship_axis_page')) for p in (obj0,obj0+4)]
     tiles=tiles_nes(bg)
     objpal=bytearray(read(3,'sprite_palettes',16))
     objpal[14]=report['first_nemesis_stage_2']['tracker_ink']

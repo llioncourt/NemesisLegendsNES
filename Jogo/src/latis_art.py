@@ -1,0 +1,270 @@
+"""Rebuild RC-758 actor and encounter shapes from the bytes selected by each native driver."""
+from collections import Counter
+from functools import lru_cache
+from types import SimpleNamespace
+import struct
+
+import numpy as np
+from PIL import Image
+
+from assets import BASE, RGB, cartridge, catalogue, packed_tile
+from latis_fields import source, terrain
+from extract_salamander_msx import PAL, tile_indices
+from asset_rom import tms_pose
+
+
+def tiles_image(v,names,y0=0):
+    names=np.asarray(names,dtype=np.uint8)
+    img=np.zeros((8*len(names),8*names.shape[1],4),np.uint8)
+    rgb=np.asarray([(*c,255 if i else 0) for i,c in enumerate(PAL)],np.uint8)
+    for y,x in np.ndindex(names.shape):
+        if not names[y,x]:continue
+        pixels=tile_indices(v,int(names[y,x]),((y+y0)%24)//8)
+        img[y*8:y*8+8,x*8:x*8+8]=rgb[np.frombuffer(pixels,np.uint8).reshape(8,8)]
+    return Image.fromarray(img)
+
+
+def cell_shape(src,v,form,width,height,y=0):
+    a=src.maps.word(0x90a1+2*form)
+    return tiles_image(v,np.frombuffer(src.maps.raw(a,width*height),np.uint8).reshape(height,width),y)
+
+
+def fusion_shapes(axis):
+    row,raw=cartridge('MSX','salamander')
+    s=source();poses=[]
+    for item in catalogue(row,'naves-duplas'):
+        slug=item['id'].rsplit('/',1)[-1]
+        if item['role']!='player.combined' or not slug.startswith('combinada-'+axis+'-'):continue
+        if 'escudo' in slug:continue
+        rec=item['source'][0];record=raw[rec['file_offset']:rec['file_offset']+rec['length']]
+        table=s.game.word(0x60b0)+(record[0]&127)*8
+        layers=[]
+        for i in range(4):
+            y,x,_,ink=record[1+4*i:5+4*i]
+            pat=s.maps.raw(s.maps.word(table+2*i),32)
+            layers.append((int.from_bytes(bytes([x]),'little',signed=True),
+                           int.from_bytes(bytes([y]),'little',signed=True),pat,ink&15))
+        poses.append(tms_pose(layers,PAL).convert('RGBA'))
+    if len(poses)!=3:raise ValueError(("Fusion ship poses",axis,len(poses)))
+    return poses
+
+
+def sector_types(src,stage):
+    p=src.game
+    return [0,p(0x719a),p(0x71b5 if stage==7 else 0x71b9),p(0x73b7),p(0x7303),
+            p(0x71c7),p(0x7344),p(0x72ea),p(0x73f6),p(0x724e),p(0x71c0),p(0x7248)]
+
+
+def actor_shapes(s,stage):
+    row,_=cartridge('MSX','salamander');sheet=s.sprites(stage,bytes(16384));base=s.vram(stage)
+    field=terrain(s,stage)
+    def sprite(layers):
+        return tms_pose([(x,y,sheet[8*(pattern&252):32+8*(pattern&252)],ink&15)
+                         for x,y,pattern,ink in layers],PAL).convert('RGBA')
+    result={};sectors=sector_types(s,stage)
+    kinds={1,s.game(0x704d+stage)}|{sectors[n] for b in field.sectors for n in (b>>4,b&15)}
+    kinds.update(packet[i]&63 for packet in field.lists[1:] for i in range(2,len(packet)-2,4))
+    kinds.discard(0)
+    for t in sorted(kinds):
+        pictures=[]
+        for a in catalogue(row,'encontros'):
+            d=a.get('details',{})
+            if d.get('stage')!=stage or d.get('actor')!=t or a['category']!='inimigos':continue
+            if 'planes_xy_pattern_colour' in d:
+                im=sprite(d['planes_xy_pattern_colour'])
+            else:
+                src=a['source'];h=len(src['tiles']);w=len(src['tiles'][0])
+                im=cell_shape(s,base,src['shape'],w,h,src['screen_row'])
+            pictures.append((im,tuple(d.get('origin',(0,0)))))
+        if not pictures:
+            desc=s.game.raw(0x6c5d+7*t,7)
+            # IX+0B bit 6 chooses a character matrix instead of TMS sprite planes.
+            if desc[0]&64:
+                w=max(1,desc[2]//8);h=max(1,desc[3]//8)
+                im=cell_shape(s,base,desc[6],w,h)
+            else:im=sprite([(0,0,desc[4],desc[5]&15)])
+            pictures.append((im,(0,0)))
+        result[t]=pictures
+    result[64]=[(im,(0,0)) for im in fusion_shapes('vertical' if s.vertical(stage) else 'horizontal')]
+    return result
+
+
+def boss_image(stage,boss):
+    s=source();row,_=cartridge('MSX','salamander')
+    if boss in (1,2,7):
+        from asset_nes_boss_layers import palette_and_chr,tile_picture,crop_grid,Layout
+        game,world,page={1:('gradius2',5,2),2:('salamander',2,1),7:('gradius2',5,4)}[boss]
+        donor,raw=cartridge('NES',game)
+        book=SimpleNamespace(raw=raw,root=BASE/'BaseNES/AssetsROM'/donor['id'])
+        layout=Layout(donor,world-1);empty=layout.render_page(0);grid=layout.render_page(page)
+        mask=(grid[0]!=empty[0])&grid[2].astype(bool)&(grid[0]!=0)
+        cropped,box=crop_grid(grid,mask)
+        left=list(layout.seq).index(page)*256+8*box[0]
+        patterns,pal,_=palette_and_chr(book,world,left)
+        return tile_picture(*cropped,patterns,pal,True).convert('RGBA'),donor['id']
+    if boss in (9,10):
+        a=s.special.word(0xa02e)
+        return tiles_image(s.tranches(7)[-1][1],np.frombuffer(s.special.raw(a,4),np.uint8).reshape(2,2)),row['id']
+    a=next(a for a in catalogue(row,'camadas-chefes') if a['role']=='boss.layout' and a['details']['boss']==boss)
+    d=a['source'];maps=[]
+    for (x,y),shape in zip(a['details']['pieces_xy_tiles'],d['shape_ids']):
+        form=int(shape.rsplit('-',1)[1],16);at=s.gfx.word(0x6079+2*form)
+        if form<4:h,w=2,2
+        else:h,w=s.gfx.raw(at,2);at+=2
+        grid=np.frombuffer(s.gfx.raw(at,h*w),np.uint8).reshape(h,w)
+        maps.append((x,y,grid))
+    mode=d['drawing_mode']
+    if mode in (4,7,8):
+        pc={4:(0xad00,0xad05),7:(0xaf69,0xaf6e),8:(0xaeed,0xaef2)}[mode]
+        read=lambda a:s.rom[11*8192+(a&8191)]
+        plane=maps[0][2];n=read(pc[1])+1-plane.shape[1]
+        mirror=plane[:,:n][:,::-1];other=np.where(mirror,(mirror.astype(int)+read(pc[0]))&255,0)
+        maps=[(0,0,np.hstack((plane,other)))]
+    w=max(x+m.shape[1] for x,y,m in maps);h=max(y+m.shape[0] for x,y,m in maps)
+    names=np.zeros((h,w),np.uint8)
+    for x,y,m in maps:names[y:y+m.shape[0],x:x+m.shape[1]]=m
+    v=s.boss_vram(stage,boss,s.tranches(stage)[-1][1])
+    return tiles_image(v,names),row['id']
+
+
+def pair_art(im,palette,origin):
+    rgba=np.asarray(im.convert('RGBA'));h,w=rgba.shape[:2]
+    rgba=np.pad(rgba,((0,(-h)%16),(0,(-w)%8),(0,0)))
+    inks=RGB[np.frombuffer(palette,np.uint8).reshape(4,4)[:,1:]].astype(np.int32)
+    records=[]
+    for y in range(0,h,16):
+        for x in range(0,w,8):
+            a=rgba[y:y+16,x:x+8];mask=(a[:,:,3]>0)&(a[:,:,:3].max(axis=2)>12)
+            if not mask.any():continue
+            cost=(((a[:,:,:3].astype(np.int32)[None,:,:,None,:]-inks[:,None,None,:,:])**2)*[3,5,2]).sum(axis=-1)
+            group=int((cost.min(axis=-1)*mask).sum(axis=(1,2)).argmin())
+            indexed=np.where(mask,cost[group].argmin(axis=-1)+1,0).astype(np.uint8)
+            choices=[]
+            for flags,v in ((0,indexed),(64,indexed[:,::-1]),(128,indexed[::-1]),(192,indexed[::-1,::-1])):
+                choices.append((packed_tile(v[:8])+packed_tile(v[8:]),flags))
+            pat,flags=min(choices)
+            records.append((y+origin[1],pat,group|flags,x+origin[0]))
+    return records
+
+
+def assign_pairs(atlas,patterns):
+    needed=set(patterns);page_pairs=[];free=[]
+    for p,row in enumerate(atlas.pages):
+        found={};vacant=[]
+        for i in range(0,64,2):
+            if i in atlas.free[p] and i+1 in atlas.free[p]:vacant.append(i)
+            elif i not in atlas.free[p] and i+1 not in atlas.free[p]:
+                pair=b''.join(row[i:i+2])
+                if pair in needed:found.setdefault(pair,i)
+        page_pairs.append(found);free.append(vacant)
+    choices=[]
+    for i in range(len(atlas.pages)):
+        for j in range(i+1,len(atlas.pages)):
+            known=needed.intersection(page_pairs[i].keys()|page_pairs[j].keys());n=len(needed-known)
+            if n<=len(free[i])+len(free[j]):choices.append((n,len(free[i])+len(free[j])-n,i,j))
+    if not choices:raise ValueError(("Salamander sprite pair windows",len(needed),max(map(len,free))))
+    _,_,i,j=min(choices);banks=[i,j];lookup={}
+    for reg,p in enumerate(banks):
+        for pair,pos in page_pairs[p].items():lookup.setdefault(pair,129+64*reg+pos)
+    for pat in patterns:
+        if pat in lookup:continue
+        reg=next(k for k,p in enumerate(banks) if free[p]);p=banks[reg];slot=free[p].pop(0)
+        lookup[pat]=129+64*reg+slot
+        atlas.free[p].difference_update((slot,slot+1))
+        atlas.pages[p][slot:slot+2]=[pat[:16],pat[16:]]
+        dst=1024*p+16*slot;atlas.cart[dst:dst+32]=pat
+    return banks,lookup
+
+
+def actor_tables(atlas,storage,db,palettes):
+    s=source();out='';heads=[];sheets=[];ref=[]
+    for stage in range(1,8):
+        axis=int(s.vertical(stage));pal=palettes[axis]
+        shapes=actor_shapes(s,stage)
+        groups={t:[pair_art(im,pal,origin) for im,origin in pictures] for t,pictures in shapes.items()}
+        patterns=list(dict.fromkeys(pat for poses in groups.values() for pose in poses for _,pat,_,_ in pose))
+        regs,lut=assign_pairs(atlas,patterns);sheets.extend(regs)
+        data=bytearray(); directory=[];indices={};rows=[]
+        for t,poses in groups.items():
+            first=len(rows)
+            for pose in poses:
+                rec=bytes([len(pose)])+b''.join(bytes([y&255,lut[pat],attr,x&255]) for y,pat,attr,x in pose)
+                if rec not in indices:indices[rec]=len(data);data.extend(rec)
+                rows.append(indices[rec])
+            directory.append((t,first,len(poses)))
+        offset=1+3*len(directory)+1+2*len(rows)
+        payload=bytearray([len(directory)])
+        for t,first,count in directory:payload.extend((t,first,count))
+        payload.append(len(rows)); bank,start=storage.add(bytes(offset+len(data)))
+        for idx in rows:payload.extend(struct.pack('<H',start+offset+idx))
+        storage.write(bank,start,payload+data)
+        heads.append((bank,start&255,start>>8));ref.append({'stage':stage,'registers':regs,'types':list(groups),'poses':len(rows)})
+    for k,label in enumerate(('bank','lo','hi')):out+=db('lat_art_'+label,[h[k] for h in heads])
+    for k in range(2):out+=db('lat_sprites_'+str(k),sheets[k::2])
+    return out,ref
+
+def boss_records():
+    src=source();row,raw=cartridge('MSX','salamander')
+    records={}
+    selectors={1:0xa921,2:0xa6de,3:0xad42,4:0xab75,5:0xb1f0,6:0xafbe,7:0xaf29,8:0xb499}
+    for item in catalogue(row,'camadas-chefes'):
+        if item['role']!='boss.layout':continue
+        b=item['details']['boss'];pos=item['source']['descriptor_file'];n=raw[pos+8]
+        pc=11*8192+(selectors[b]&8191)
+        if raw[pc]!=0x21 or raw[pc+3:pc+6]!=bytes([0xd9,6,n]):raise ValueError(('Boss collision selector',b))
+        addr=11*8192+(int.from_bytes(raw[pc+1:pc+3],'little')&8191)
+        points=[]
+        for i in range(n):
+            dy,dx=raw[addr+2*i:addr+2*i+2]
+            h,w=raw[pos+9+2*i:pos+11+2*i]
+            hp=raw[pos+9+2*n+i]
+            points.append((dx-257 if dx&1 else dx,dy+255 if dy&1 else dy,w,h,hp))
+        records[b]=points
+    hp=src.special(0xa025)
+    for b in (9,10):records[b]=[(0,0,16,16,hp)]
+    return records
+
+
+def arenas(atlas,storage,db):
+    from assets import encode_background
+    src=source();records=boss_records();headers=[];checks=[]
+    stages=(1,2,3,4,5,6,6,3,7,7)
+    result={}
+    for b in (7,1,4,6,3,2,5,8,9,10):
+        stage=stages[b-1]
+        im,donor=boss_image(stage,b);w,h=im.size
+        if b in (9,10):x,y=src.special(0xa01a),src.special(0xa017)
+        elif src.vertical(stage):x,y=((256-w)//16)*8,0
+        else:x,y=min(160,((256-w)//8)*8),max(0,((168-h)//16)*8)
+        height=max(176,(y+h+15)//16*16)
+        canvas=Image.new('RGB',(256,height))
+        canvas.paste(im,(x,y),im)
+        grid,attr,sheet,ink=encode_background(canvas)
+        tiles=[sheet[16*i:16*(i+1)] for i in range(int(grid.max())+1)]
+        assigned=atlas.assign(tiles)
+        if assigned is None:raise ValueError(('Boss CHR budget',b,len(tiles)))
+        regs,lookup=assigned;ngrid=np.asarray([lookup[t] for t in tiles],np.uint8)[grid]
+        views=[];rows=(max(0,grid.shape[0]-22),)
+        offsets=list(range(0,rows[0]+1,8))
+        if offsets[-1]!=rows[0]:offsets.append(rows[0])
+        # Row eight of the hidden nametable is the top of the arena; rows zero
+        # through five belong to the original Gradius USA HUD on the same page.
+        for top in offsets:
+            table=np.full((30,32),lookup[tiles[0]],np.uint8)
+            table[8:29]=ngrid[top:top+21]
+            attrs=np.zeros((16,16),np.uint8);attrs[4:15]=attr[top//2:top//2+11]
+            attrs=attrs[::2,::2]+4*attrs[::2,1::2]+16*attrs[1::2,::2]+64*attrs[1::2,1::2]
+            screen=table[8:29].tobytes()+attrs[2:].tobytes()
+            bank,ptr=storage.add(screen)
+            views.append((top,bank,ptr&255,ptr>>8))
+        pts=records[b]; head=bytearray(regs)+ink+bytes([len(views),len(pts)])
+        head.extend(c for view in views for c in view)
+        for dx,dy,ww,hh,hp in pts:
+            head.extend(struct.pack('<hHBBB',x+dx,y+dy,ww,hh,hp))
+        bank,ptr=storage.add(bytes(head));result[b]=(bank,ptr&255,ptr>>8)
+        checks.append(dict(id=b,stage=stage,donor=donor,shape=[w,h],pages=offsets,parts=pts,chr=regs,
+                           tiles=len(tiles),header=list(head),origin=(x,y)))
+    headers=[result[b] for b in range(1,11)]
+    inc=''
+    for k,name in enumerate(('bank','lo','hi')):inc+=db('lat_arena_'+name,[p[k] for p in headers])
+    return inc,checks

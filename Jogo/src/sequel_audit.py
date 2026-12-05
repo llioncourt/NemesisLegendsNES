@@ -42,21 +42,17 @@ def verify(rom,prg,table,labels,chr_start,rooms,poses,evidence,report,end_bank,t
         original=json.loads((BASE/"BaseMSX/AssetsROM"/(reference["msx_score"]+".json")).read_bytes())
         for voice in original["channels"]:
             i=song*8+voice["channel"];addr=los[i]+256*his[i];origin=addr
-            values=[];offsets={};ticks=0
-            limit=voice["ticks"]
-            while ticks<=limit:
-                event=prg(banks[i],addr,3)
-                if len(event)!=3:raise ValueError("Truncated sequence")
-                if event[0]==0:
-                    loop_ptr=event[1]+256*event[2];break
-                offsets[addr]=ticks
-                values.extend([event[1]]*event[0]);ticks+=event[0];addr+=2
-            else:raise ValueError(("Runaway music",reference["request"]))
-            expected=bytearray([255])*limit
+            from score_phrases import decode_lane
+            material=prg(banks[i],addr,0xe000-addr)
+            events,back=decode_lane(material,addr,2)
+            values=b''.join(bytes([v])*n for n,v in events)
+            ticks=len(values)
+            expected=bytearray([255])*voice['ticks']
             for at,end,pitch in voice["notes"]:expected[at:end]=bytes([pitch])*(end-at)
-            if bytes(values)!=expected:raise ValueError(("Note or rest",song,voice["channel"]))
+            if values!=expected:raise ValueError(("Note or rest",song,voice["channel"]))
             loop=voice.get("loop_ticks")
-            if (offsets.get(loop_ptr) if loop_ptr else None)!=(loop[0] if loop and loop[0]<loop[1] else None):
+            loop_tick=sum(v[0] for v in events[:back]) if back is not None else None
+            if loop_tick!=(loop[0] if loop and loop[0]<loop[1] else None):
                 raise ValueError(("Loop",song,voice["channel"],origin))
             verified.append({"request":reference["request"],"lane":voice["channel"],"ticks":ticks})
     from forge_audit import verify_screens

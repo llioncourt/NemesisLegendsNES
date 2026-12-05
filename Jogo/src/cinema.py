@@ -80,7 +80,7 @@ def title_spares(meta, reference):
             end=min(30,band['end']//8+1)*32
             active.update((band['banks'][v//64],v%64) for v in names[begin:end])
     return [(page,i,i+1) for page in range(meta['sprite_page']) for i in range(1,64)
-            if (page,i) not in active and not any(reference[page*1024+i*16:page*1024+(i+1)*16])]
+            if (page,i) not in active]
 
 
 def compile_cinema(chrrom,storage,db,spares,requests,logo_patterns):
@@ -219,6 +219,24 @@ def compile_cinema(chrrom,storage,db,spares,requests,logo_patterns):
     first=names['crystal_field']=len(states)
     assign('crystal_field',crystal_frames,0)
     script('crystal',[cue(first+i,t) for i,(_,t) in enumerate(crystal)])
+    from latis_cards import Orders
+    orders=Orders()
+    period,up,down,hold=orders.brightness()
+    opening=[]
+    for number,characters in enumerate(orders.opening()):
+        inks=list(dict.fromkeys(c>>4 for c in up+down if c>>4))
+        first=add('latis_heading_'+str(number),[orders.picture(characters,ink) for ink in inks])
+        by_ink={0:dark,**{ink:first+i for i,ink in enumerate(inks)}}
+        opening.append(cue(dark,period))
+        for level in up[1:]:
+            opening.append(cue(by_ink[level>>4],period+(period+hold if level==up[-1] else 0)))
+        for level in down[1:]:
+            opening.append(cue(by_ink[level>>4],period+(1 if level==down[-1] else 0)))
+    script('latis_opening',opening)
+    cards=[(i,False) for i in range(1,8)]+[(i,True) for i in (3,4,5)]
+    first=add('latis_orders',[orders.picture(orders.card(stage,jp)) for stage,jp in cards])
+    for i,(stage,jp) in enumerate(cards):
+        script(f'latis_{stage}'+('_jp' if jp else ''),[cue(first+i,orders.hold)])
     if len(states)>=240:raise ValueError(("Too many story poses",len(states)))
     tables={}
     def pointers(key,pairs):
@@ -243,7 +261,8 @@ def compile_cinema(chrrom,storage,db,spares,requests,logo_patterns):
         inc+='cin_script_'+part+':\n db '+','.join(op+'cin_seq_'+key for key in order)+'\n'
     inc+=f'CIN_CAP = {cap}\nCIN_ALERT = {alert}\nCIN_QUICK = {w(2,0x9238)}\nCIN_SLOW = {w(2,0x9240)}\n'
     tracks=[0x3e,0x37,0x37,0x37,0x40,0x41,0x3f,0x40,0x41,None,0x38]
-    assert order==['pilot','capture0','capture1','capture2','return_en','ending_en','intro_jp','return_jp','ending_jp','afterword','crystal']
+    tracks.extend([None]*(1+len(cards)))
+    assert order[:11]==['pilot','capture0','capture1','capture2','return_en','ending_en','intro_jp','return_jp','ending_jp','afterword','crystal']
     inc+=db('cin_sound',[255 if n is None else requests.index(n) for n in tracks])
     inc+=f'CIN_THE_END = {last}\nCIN_EXTEND_WAIT = {b(0,0x59a5)}\n'
     inc+=db('cin_badge_dim',[d for d,_ in meter_pairs])+db('cin_badge_lit',[l for _,l in meter_pairs])
@@ -253,7 +272,7 @@ def compile_cinema(chrrom,storage,db,spares,requests,logo_patterns):
     inc+=f'CIN_CORE_COL = {w(2,0x857f)}\nCIN_CORE_X = {b(2,0x858d)}\n'
     inc+=f'CIN_CENTER_X = {b(1,0x76fe)}\nCIN_CENTER_Y = {32+b(1,0x76ea)}\n'
     return inc,dict(msx=src.cart['sha256'],names=names,order=order,scripts=scripts,expected=expected,
-                    pixels=pixels,meter_pairs=meter_pairs,frames=len(states),groups=len(groups),captures=list(src.block(1,0x77a8,7))),logo
+                    pixels=pixels,meter_pairs=meter_pairs,frames=len(states),groups=len(groups),captures=list(src.block(1,0x77a8,7))),logo,atlas
 
 
 @lru_cache(None)

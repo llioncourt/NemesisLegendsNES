@@ -8,8 +8,9 @@ from asset_animations import animate
 from asset_salamander_ending_layers import layers
 
 
-def run():
-    row=next(r for r in corpus() if r["platform"]=="MSX" and r["game"]=="salamander");b=AssetBook(row,"finais-narrativos")
+def run(book=None):
+    row=next(r for r in corpus() if r["platform"]=="MSX" and r["game"]=="salamander")
+    b=book if book is not None else AssetBook(row,"finais-narrativos")
     sys.path.insert(0,str(ROOT/"vendor/msx-salamander/tools"))
     import bloques as B,vram as V,dibuja as D
     raw=Reads(b.raw);raw.reset();assert bytes(B.ROM)==b.raw;B.ROM=raw

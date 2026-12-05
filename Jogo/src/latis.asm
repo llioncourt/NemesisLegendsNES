@@ -1,0 +1,970 @@
+; RC-758 flight window. Both interrupt vectors stay in this bank while $C000
+; selects map strips, actor tables or sound. Every PPU update is published as
+; a unit at VBlank. The field and the fixed meter use separate CIRAM pages.
+lat_hdr=$6200
+lat_blocks_lo=$6600
+lat_blocks_hi=$6700
+lat_queue=$6400
+lat_attrs=$6500
+lat_stage=$6520+32
+lat_frames=$6541
+lat_tick=$6542
+lat_off=$6543
+lat_count=$6544
+lat_x=$6545
+lat_y=$6547
+lat_px=$6549
+lat_py=$654a
+lat_show_x=$654b
+lat_show_y=$654c
+lat_next_x=$654d
+lat_next_y=$654e
+lat_x0=$654f
+lat_y0=$6550
+lat_col=$6551
+lat_row=$6552
+lat_dim=$6553
+lat_tile=$6554
+lat_color=$6555
+lat_solid=$6556
+lat_aloc=$6557
+lat_q=$6558
+lat_flags=$6559
+lat_scroll=$655a
+lat_path=$655c
+lat_action=$655e
+lat_target=$655f
+lat_counter=$6561
+lat_remaining=$6562
+lat_stamp=$6563
+lat_anim=$6564
+lat_shipx=$6565
+lat_shipy=$6567
+lat_dir=$6569
+lat_lives=$656b
+lat_shotx=$6570
+lat_shoty=$6580
+lat_shotlive=$6590
+lat_cool=$65a0
+lat_pad=$65a2
+lat_oldpad=$65a4
+lat_group=$65a6
+lat_hitset=$65a7
+lat_ptr=$90
+lat_other=$92
+lat_gx=$94
+lat_gy=$96
+lat_save_x=$98
+lat_save_y=$9a
+lat_vaddr=$9c
+lat_tx=$9e
+lat_ty=$9f
+lat_scratch=$a0
+lat_sign=$a1
+
+ jmp lat_start
+ jmp lat_film_preview
+ pad $a047,$ff
+ jmp lat_nmi
+ pad $a0ca,$ff
+ jmp lat_irq
+
+lat_start:
+ sei
+ ldx #$ff
+ txs
+ ldx #0
+ stx $2000
+ stx $2001
+ stx $f000
+ stx ready
+ stx paused
+ stx lat_film_mode
+ stx lat_count
+ stx lat_frames
+ stx lat_tick
+ stx lat_cool
+ stx lat_cool+1
+ stx lat_anim
+ stx lat_stamp
+ stx lat_group
+ stx lat_hitset
+ stx lat_path
+ stx lat_path+1
+ stx lat_action
+ stx ending_mode
+ lda #$40
+ sta $4017
+ lda #$82
+ sta $e000
+ ldx #15
+ lda #0
+@weapons:
+ sta lat_shotlive,x
+ dex
+ bpl @weapons
+ lda room
+ sec
+ sbc #27
+ sta lat_stage
+ tax
+ dex
+ lda lat_heads_bank,x
+ sta $9000
+ lda lat_heads_lo,x
+ sta lat_ptr
+ lda lat_heads_hi,x
+ sta lat_ptr+1
+ ldy #LAT_HEADER_SIZE-1
+@header:
+ lda (lat_ptr),y
+ sta lat_hdr,y
+ dey
+ bpl @header
+ ldx #3
+@coords:
+ lda lat_hdr+20,x
+ sta lat_x,x
+ dex
+ bpl @coords
+ lda lat_x
+ and #31
+ sta lat_px
+ lda lat_y
+ and #3
+ sta lat_py
+ lda lat_hdr+33
+ sta lat_ptr
+ lda lat_hdr+34
+ sta lat_ptr+1
+ ldx #0
+@blocks:
+ lda lat_ptr
+ sta lat_blocks_lo,x
+ lda lat_ptr+1
+ sta lat_blocks_hi,x
+ clc
+ lda lat_ptr
+ adc #19
+ sta lat_ptr
+ bcc @next_block
+ inc lat_ptr+1
+@next_block:
+ inx
+ cpx lat_hdr+54
+ bne @blocks
+ ldx #0
+ stx lat_path
+ stx lat_scroll+1
+ lda #31
+ sta lat_scroll
+ lda #3
+ sta lat_lives
+ sta lat_lives+1
+ lda #64
+ sta lat_shipx
+ lda #40
+ sta lat_shipx+1
+ lda #80
+ sta lat_shipy
+ lda #104
+ sta lat_shipy+1
+ jsr lat_read_path
+ jsr lat_init_objects
+ jsr lat_load_art
+ jsr lat_configure_objects
+ jsr lat_prime
+ lda #0
+ sta fm_active
+ sta fade_level
+ jsr lat_music_init
+ jsr lat_oam
+ lda #0
+ sta $2003
+ lda #2
+ sta $4014
+ cli
+ lda #$a0
+ sta $2000
+ jmp lat_frame
+
+lat_chr:
+ lda lat_hdr
+ sta $a000
+ lda lat_hdr+1
+ sta $a010
+ lda lat_hdr+2
+ sta $b000
+ lda lat_hdr+3
+ sta $b010
+ rts
+
+lat_configure_objects:
+ ldx lat_stage
+ lda lat_vertical-1,x
+ sta axis
+ tax
+ lda ship_axis_page,x
+ sta $c000
+ clc
+ adc #1
+ sta $c010
+ ldx lat_stage
+ lda lat_sprites_0-1,x
+ sta $d000
+ lda lat_sprites_1-1,x
+ sta $d010
+ rts
+
+lat_prime:
+ lda #1
+ sta lat_off
+ jsr lat_chr
+ bit $2002
+ lda #$3f
+ sta $2006
+ lda #0
+ sta $2006
+ ldx #0
+@bg:
+ lda lat_hdr+4,x
+ sta $2007
+ inx
+ cpx #16
+ bcc @bg
+ lda axis
+ asl a
+ asl a
+ asl a
+ asl a
+ tax
+ ldy #16
+@obj:
+ lda sprite_palettes,x
+ sta $2007
+ inx
+ dey
+ bne @obj
+ lda #$83
+ sta $e000
+ jsr lat_clear_nt
+ jsr lat_meter
+ lda #$82
+ sta $e000
+ jsr lat_clear_nt
+ ldx #63
+ lda #0
+@attrs:
+ sta lat_attrs,x
+ dex
+ bpl @attrs
+ jsr lat_origin
+ lda #0
+ sta lat_row
+@preload:
+ jsr lat_row_strip
+ jsr lat_next_yrow
+ inc lat_row
+ lda lat_row
+ cmp #21
+ bcc @preload
+ lda #0
+ sta lat_off
+ jsr lat_publication
+ lda lat_next_x
+ sta lat_show_x
+ lda lat_next_y
+ sta lat_show_y
+ rts
+
+lat_clear_nt:
+ bit $2002
+ lda #$20
+ sta $2006
+ lda #0
+ sta $2006
+ ldy #4
+ ldx #0
+@page:
+ sta $2007
+ inx
+ bne @page
+ dey
+ bne @page
+ rts
+
+lat_meter:
+ lda #$20
+ sta $2006
+ lda #$44
+ sta $2006
+ ldx #0
+@slot:
+ lda lat_meter_row,x
+ sta $2007
+ inx
+ cpx #24
+ bcc @slot
+ lda #$23
+ sta $2006
+ lda #$c0
+ sta $2006
+ lda #255
+ ldx #8
+@color:
+ sta $2007
+ dex
+ bne @color
+ rts
+
+lat_origin:
+ lda lat_x
+ sta lat_gx
+ lda lat_x+1
+ sta lat_gx+1
+ lda lat_y
+ sta lat_gy
+ lda lat_y+1
+ sta lat_gy+1
+ lda lat_px
+ sta lat_tx
+ lda lat_py
+ sta lat_ty
+ rts
+
+lat_next_yrow:
+ inc lat_gy
+ bne @physical
+ inc lat_gy+1
+@physical:
+ inc lat_ty
+ lda lat_ty
+ cmp #30
+ bcc @done
+ lda #0
+ sta lat_ty
+@done:
+ rts
+
+lat_row_strip:
+ lda lat_gx
+ sta lat_save_x
+ lda lat_gx+1
+ sta lat_save_x+1
+ lda lat_tx
+ sta lat_x0
+ lda #32
+ sta lat_dim
+@cell:
+ jsr lat_sample
+ jsr lat_paint
+ inc lat_gx
+ bne @screen
+ inc lat_gx+1
+@screen:
+ inc lat_tx
+ lda lat_tx
+ and #31
+ sta lat_tx
+ dec lat_dim
+ bne @cell
+ lda lat_save_x
+ sta lat_gx
+ lda lat_save_x+1
+ sta lat_gx+1
+ lda lat_x0
+ sta lat_tx
+ rts
+
+lat_column_strip:
+ lda #21
+ sta lat_dim
+@cell:
+ jsr lat_sample
+ jsr lat_paint
+ jsr lat_next_yrow
+ dec lat_dim
+ bne @cell
+ rts
+
+lat_sample:
+ ; Coordinates are relative to the cart field bounds, in eight-pixel cells.
+ lda lat_gx+1
+ cmp lat_hdr+25
+ bcc @height
+ bne @empty
+ lda lat_gx
+ cmp lat_hdr+24
+ bcs @empty
+@height:
+ lda lat_gy+1
+ cmp lat_hdr+27
+ bcc @column
+ bne @empty
+ lda lat_gy
+ cmp lat_hdr+26
+ bcc @column
+@empty:
+ lda #0
+ sta lat_color
+ sta lat_solid
+ lda lat_hdr+53
+ sta lat_tile
+ rts
+@column:
+ lda lat_hdr+29
+ sta $9000
+ lda lat_gx+1
+ lsr a
+ sta lat_scratch
+ lda lat_gx
+ ror a
+ and #$fe
+ clc
+ adc lat_hdr+30
+ sta lat_ptr
+ lda lat_scratch
+ adc lat_hdr+31
+ sta lat_ptr+1
+ ldy #0
+ lda (lat_ptr),y
+ sta lat_other
+ iny
+ lda (lat_ptr),y
+ sta lat_other+1
+ lda lat_hdr+28
+ sta $9000
+ lda lat_gy+1
+ lsr a
+ lda lat_gy
+ ror a
+ sta lat_scratch
+ lda lat_gy+1
+ lsr a
+ lsr a
+ lda lat_scratch
+ ror a
+ tay
+ lda (lat_other),y
+ tax
+ lda lat_blocks_lo,x
+ sta lat_ptr
+ lda lat_blocks_hi,x
+ sta lat_ptr+1
+ lda lat_hdr+32
+ sta $9000
+ lda lat_gy
+ and #3
+ asl a
+ asl a
+ sta lat_scratch
+ lda lat_gx
+ and #3
+ ora lat_scratch
+ tay
+ lda (lat_ptr),y
+ sta lat_tile
+ tya
+ and #7
+ tax
+ tya
+ lsr a
+ lsr a
+ lsr a
+ clc
+ adc #17
+ tay
+ lda (lat_ptr),y
+ and lat_masks,x
+ sta lat_solid
+ lda lat_gy
+ and #2
+ sta lat_scratch
+ lda lat_gx
+ lsr a
+ and #1
+ ora lat_scratch
+ tax
+ ldy #16
+ lda (lat_ptr),y
+@shift:
+ cpx #0
+ beq @ink
+ lsr a
+ lsr a
+ dex
+ bne @shift
+@ink:
+ and #3
+ sta lat_color
+ rts
+lat_masks:
+ db 1,2,4,8,16,32,64,128
+
+lat_paint:
+ lda lat_ty
+ lsr a
+ lsr a
+ lsr a
+ ora #$20
+ sta lat_vaddr+1
+ lda lat_ty
+ asl a
+ asl a
+ asl a
+ asl a
+ asl a
+ ora lat_tx
+ sta lat_vaddr
+ lda lat_tile
+ jsr lat_emit
+ lda lat_ty
+ and #$1c
+ asl a
+ sta lat_scratch
+ lda lat_tx
+ lsr a
+ lsr a
+ ora lat_scratch
+ sta lat_aloc
+ lda lat_ty
+ and #2
+ sta lat_scratch
+ lda lat_tx
+ lsr a
+ and #1
+ ora lat_scratch
+ tax
+ lda lat_color
+@bits:
+ cpx #0
+ beq @merge
+ asl a
+ asl a
+ dex
+ bne @bits
+@merge:
+ sta lat_scratch
+ lda lat_ty
+ and #2
+ sta lat_q
+ lda lat_tx
+ lsr a
+ and #1
+ ora lat_q
+ tax
+ ldy lat_aloc
+ lda lat_attrs,y
+ and lat_keep,x
+ ora lat_scratch
+ cmp lat_attrs,y
+ beq @done
+ sta lat_attrs,y
+ pha
+ tya
+ ora #$c0
+ sta lat_vaddr
+ lda #$23
+ sta lat_vaddr+1
+ pla
+ jmp lat_emit
+@done:
+ rts
+lat_keep:
+ db $fc,$f3,$cf,$3f
+
+lat_emit:
+ ldx lat_off
+ beq @queue
+ ldx lat_vaddr+1
+ stx $2006
+ ldx lat_vaddr
+ stx $2006
+ sta $2007
+ rts
+@queue:
+ ldy lat_count
+ ldx lat_vaddr+1
+ stx lat_scratch
+ pha
+ lda lat_scratch
+ sta lat_queue,y
+ iny
+ lda lat_vaddr
+ sta lat_queue,y
+ iny
+ pla
+ sta lat_queue,y
+ iny
+ sty lat_count
+ rts
+
+lat_publication:
+ lda lat_px
+ asl a
+ asl a
+ asl a
+ sta lat_next_x
+ lda lat_py
+ asl a
+ asl a
+ asl a
+ sta lat_next_y
+ rts
+
+lat_nmi:
+ pha
+ txa
+ pha
+ tya
+ pha
+ bit $2002
+ bpl @return
+ inc lat_frames
+ lda lat_film_mode
+ beq @field
+ jsr lat_film_vblank
+ jmp @return
+@field:
+ lda #0
+ sta $f000
+ lda #67
+ sta $e010
+ lda #2
+ sta $f000
+ lda #$82
+ sta $e000
+ lda #$a0
+ sta $2000
+ lda ready
+ beq @scroll
+ ldy #0
+@write:
+ cpy lat_count
+ beq @oam
+ lda lat_queue,y
+ sta $2006
+ iny
+ lda lat_queue,y
+ sta $2006
+ iny
+ lda lat_queue,y
+ sta $2007
+ iny
+ bne @write
+@oam:
+ lda #0
+ sta $2003
+ lda #2
+ sta $4014
+ lda lat_next_x
+ sta lat_show_x
+ lda lat_next_y
+ sta lat_show_y
+ lda #0
+ sta lat_count
+@scroll:
+ jsr lat_arena_publish
+ lda #0
+ sta ready
+ lda #$1e
+ sta $2001
+@return:
+ pla
+ tay
+ pla
+ tax
+ pla
+ rti
+
+lat_irq:
+ pha
+ lda lat_film_mode
+ beq @field
+ txa
+ pha
+ jsr lat_film_raster
+ pla
+ tax
+ pla
+ rti
+@field:
+ lda #0
+ sta $f000
+ lda #$83
+ sta $e000
+ lda room_chr
+ sta $a000
+ lda #COMMON_HUD
+ sta $b010
+ bit $2002
+ lda #$20
+ sta $2006
+ lda #0
+ sta $2006
+ pla
+ rti
+
+lat_read_path:
+ lda lat_hdr+35
+ sta $9000
+ lda lat_hdr+36
+ clc
+ adc lat_path
+ sta lat_ptr
+ lda lat_hdr+37
+ adc lat_path+1
+ sta lat_ptr+1
+ ldy #0
+ lda (lat_ptr),y
+ sta lat_action
+ iny
+ lda (lat_ptr),y
+ sta lat_target
+ sta lat_counter
+ iny
+ lda (lat_ptr),y
+ sta lat_target+1
+ lda lat_path
+ clc
+ adc #5
+ sta lat_path
+ bcc @done
+ inc lat_path+1
+@done:
+ rts
+
+lat_camera:
+ lda lat_action
+ bne @active
+ jmp lat_end_course
+@active:
+ bmi @turn
+ cmp #5
+ bcs @encounter
+ lda lat_scroll+1
+ cmp lat_target+1
+ bne @advance
+ lda lat_scroll
+ cmp lat_target
+ beq @arrived
+@advance:
+ inc lat_scroll
+ bne @motion
+ inc lat_scroll+1
+@motion:
+ lda lat_action
+ jmp lat_move_view
+@turn:
+ lda lat_counter
+ cmp lat_target+1
+ beq @arrived
+ bcc @inc
+ dec lat_counter
+ jmp @dir
+@inc:
+ inc lat_counter
+@dir:
+ lda lat_action
+ and #$7f
+ jmp lat_move_view
+@encounter:
+ jmp lat_boss_step
+@arrived:
+ jmp lat_read_path
+@done:
+ rts
+
+lat_move_view:
+ sta lat_motion
+ jsr lat_field_events
+ lda lat_motion
+ cmp #2
+ beq @up
+ cmp #3
+ beq @down
+ cmp #4
+ beq @left
+ inc lat_x
+ bne @rx
+ inc lat_x+1
+@rx:
+ inc lat_px
+ lda lat_px
+ and #31
+ sta lat_px
+ jsr lat_origin
+ clc
+ lda lat_gx
+ adc #31
+ sta lat_gx
+ bcc @rcol
+ inc lat_gx+1
+@rcol:
+ lda lat_tx
+ clc
+ adc #31
+ and #31
+ sta lat_tx
+ jmp lat_column_strip
+@left:
+ lda lat_x
+ bne @lx
+ dec lat_x+1
+@lx:
+ dec lat_x
+ dec lat_px
+ lda lat_px
+ and #31
+ sta lat_px
+ jsr lat_origin
+ jmp lat_column_strip
+@up:
+ lda lat_y
+ bne @uy
+ dec lat_y+1
+@uy:
+ dec lat_y
+ lda lat_py
+ bne @py
+ lda #30
+ sta lat_py
+@py:
+ dec lat_py
+ jsr lat_origin
+ jmp lat_row_strip
+@down:
+ inc lat_y
+ bne @dy
+ inc lat_y+1
+@dy:
+ inc lat_py
+ lda lat_py
+ cmp #30
+ bcc @origin
+ lda #0
+ sta lat_py
+@origin:
+ jsr lat_origin
+ ldx #20
+@bottom:
+ jsr lat_next_yrow
+ dex
+ bne @bottom
+ jmp lat_row_strip
+
+lat_frame:
+ lda ready
+ bne lat_frame
+ lda lat_frames
+ cmp lat_tick
+ beq lat_frame
+ sta lat_tick
+ jsr lat_controls
+ jsr lat_audio
+ lda paused
+ bne @present
+ lda #0
+ sta lat_motion
+ inc lat_anim
+ lda lat_anim
+ and #7
+ bne @ship
+ jsr lat_camera
+@ship:
+ jsr lat_pilots
+ jsr lat_projectiles
+ jsr lat_actors
+@present:
+ jsr lat_oam
+ jsr lat_publication
+ lda #1
+ sta ready
+ jmp lat_frame
+
+lat_controls:
+ jsr lat_poll_pad
+ and #$10
+ jmp lat_pause_edge
+
+lat_poll_pad:
+ lda lat_pad
+ sta lat_oldpad
+ lda lat_pad+1
+ sta lat_oldpad+1
+ lda #1
+ sta $4016
+ lda #0
+ sta $4016
+ sta lat_pad
+ sta lat_pad+1
+ ldx #8
+@bit:
+ lda $4016
+ lsr a
+ rol lat_pad
+ lda $4017
+ lsr a
+ rol lat_pad+1
+ dex
+ bne @bit
+ lda lat_oldpad
+ eor #255
+ and lat_pad
+ rts
+lat_pause_edge:
+ beq @done
+ lda paused
+ eor #1
+ sta paused
+ beq @restore
+ lda #END_CODE_BANK
+ sta $9000
+ jsr forge_quiet
+ inc fx_request+SND_3B
+ rts
+@restore:
+ lda #0
+ sta fm_active
+@done:
+ rts
+
+lat_oam:
+ lda #0
+ sta oam_pos
+ sta oam_full
+ jsr lat_draw_pilots
+ jsr lat_draw_actors
+ ldx oam_pos
+ lda oam_full
+ bne @done
+ lda #255
+@hide:
+ sta $200,x
+ inx
+ inx
+ inx
+ inx
+ bne @hide
+@done:
+ rts
+
+lat_pose:
+ tax
+ lda oam_full
+ bne @done
+ lda shape_lo,x
+ sta shape_ptr
+ lda shape_hi,x
+ sta shape_ptr+1
+ jmp lat_pose_parts
+@done:
+ rts
+lat_pose_parts:
+ include "oam_parts.asm"
+
+ include "latis_objects.asm"
+ include "latis_tables.inc"
+ include "latis_film.asm"
+lat_program_end:
+ pad $c000,$ff

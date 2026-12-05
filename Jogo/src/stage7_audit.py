@@ -120,7 +120,9 @@ def verify_seventh(n8,L,end):
     at=cold.index(marker)+len(marker)
     objpage=cold[at]
     requires(bank,'s7_tick','s7_script',bytes([0xa9,objpage+4])+ins(0x8d,0x712b))
-    texture=[tiles_nes(sheet(objpage+j)) for j in (0,4)]
+    from latis_fields import legacy_objects
+    canonical=value(3,'ship_axis_page')
+    texture=[tiles_nes(legacy_objects(n8,chr_start,objpage+j,canonical)) for j in (0,4)]
     expected=[im for _,im in curve_frames()]
     g2keys=[(6,p,0x22,1) for p in (0x16,0x18,0x17)]
     g2keys.extend((9,p,c,2) for c in (0,128) for p in (0x22,0x21,0x20,0x1f,0x1e))
