@@ -71,6 +71,19 @@ gofer_conductor:
  lda gofer_tune_request,y
 
 gofer_score_tick:
+ cmp #$53
+ bne @score
+ cmp gs_song
+ beq @wave
+ jsr gofer_quiet
+ lda #$53
+ sta gs_song
+ lda #0
+ sta gofer_voice_frame
+@wave:
+ lda #17
+ jmp gofer_auxiliary
+@score:
  cmp gs_song
  beq @play
  sta gs_request

@@ -37,6 +37,34 @@ gofer_aux_dispatch:
  bne @diagram
  jmp gofer_hull_contact
 @diagram:
+ cmp #11
+ bne @shot
+ jmp gofer_film_sprites
+@shot:
+ cmp #12
+ bne @step
+ jmp gofer_fly_begin
+@step:
+ cmp #13
+ bne @work
+ jmp gofer_fly_tick
+@work:
+ cmp #14
+ bne @move_fire
+ jmp gofer_impact
+@move_fire:
+ cmp #15
+ bne @paint_fire
+ jmp gofer_area_move
+@paint_fire:
+ cmp #16
+ bne @card
+ jmp gofer_area_draw
+@card:
+ cmp #17
+ bne @gear
+ jmp gofer_scc_voice
+@gear:
  cmp #2
  beq gofer_aux_pilot
  ; Select the original kit and secret level already chosen by the campaign.
@@ -77,10 +105,20 @@ gofer_aux_dispatch:
  stx gofer_caption_ticks+1
  rts
 
+gofer_film_sprites:
+ lda #0
+ sta gofer_fly_active
+ sta gofer_oam_ready
+ jmp gofer_load_sprites
+
 gofer_aux_pilot:
  ldx #0
  stx oam_pos
  stx oam_full
+ jsr gofer_load_sprites
+ jmp gofer_card_ship
+gofer_load_sprites:
+ ldx #0
  lda sequel_obj_registers
  sta $c000
  lda sequel_obj_registers+1
@@ -99,6 +137,8 @@ gofer_aux_pilot:
  inx
  cpx #16
  bcc @palette
+ rts
+gofer_card_ship:
  lda #32
  sta obj_x
  lda #170
@@ -454,7 +494,85 @@ gofer_pilot_bounds:
  sta lat_top_limit
  lda gofer_pilot_bottom,x
  sta lat_bottom_limit
+ ldx #field_unpack_end-$6270-1
+@copy:
+ lda field_unpack_source,x
+ sta $6270,x
+ dex
+ bpl @copy
+ jmp field_unpack
+
+; The map bank occupies $C000 while this short mount routine runs in WRAM.
+; The header at $6200 occupies at most 105 bytes before the entry at $6270.
+field_unpack_source:
+ base $6270
+field_unpack:
+ lda lat_hdr+30
+ sta lat_ptr
+ lda lat_hdr+31
+ sta lat_ptr+1
+ lda lat_hdr+29
+ sta $9000
+ ldy #0
+ lda (lat_ptr),y
+ sta lat_other
+ iny
+ lda (lat_ptr),y
+ sta lat_other+1
+ iny
+ lda (lat_ptr),y
+ sta lat_sign
+ ldx #0
+@token:
+ iny
+ lda (lat_ptr),y
+ beq @done
+ cmp #$c0
+ bcs @new
+ cmp #$a0
+ bcs @repeat
+ sty lat_save_y
+ tay
+ lda lat_strip_lo-1,y
+ sta lat_strip_lo,x
+ lda lat_strip_hi-1,y
+ sta lat_strip_hi,x
+ ldy lat_save_y
+ inx
+ bne @token
+@repeat:
+ sbc #$9f
+ sta lat_scratch
+@same:
+ lda lat_strip_lo-1,x
+ sta lat_strip_lo,x
+ lda lat_strip_hi-1,x
+ sta lat_strip_hi,x
+ inx
+ dec lat_scratch
+ bne @same
+ beq @token
+@new:
+ sbc #$bf
+ sta lat_scratch
+@allocate:
+ lda lat_other
+ sta lat_strip_lo,x
+ clc
+ adc lat_sign
+ sta lat_other
+ lda lat_other+1
+ sta lat_strip_hi,x
+ adc #0
+ sta lat_other+1
+ inx
+ dec lat_scratch
+ bne @allocate
+ beq @token
+@done:
  rts
+field_unpack_end:
+ base field_unpack_source+(field_unpack_end-$6270)
 
 gofer_prime_camera:
  lda gofer_restart_col
@@ -548,6 +666,279 @@ gofer_final_prepare:
  sta gofer_guard_deck,x
  dex
  bpl @register
+ rts
+
+; p27:8ADF integrates two 16-bit coordinates through seven velocity changes.
+gofer_fly_active=$61c4
+gofer_fly_phase=$61c5
+gofer_fly_left=$61c6
+gofer_fly_y=$61c7
+gofer_fly_x=$61c9
+gofer_oam_ready=$61cb
+gofer_fly_begin:
+ lda gofer_fly_active
+ beq @select
+ jsr gofer_hide_flyby
+@select:
+ lda #0
+ sta gofer_fly_active
+ lda gofer_cut_id
+ bne @done
+ lda gofer_caption_bytes
+ ldx #0
+ cmp #GOFER_FLY_0
+ beq @origin
+ cmp #GOFER_FLY_1
+ bne @done
+ ldx #4
+@origin:
+ ldy #0
+@coord:
+ lda gofer_origin_0,x
+ sta gofer_fly_y,y
+ inx
+ iny
+ cpy #4
+ bne @coord
+ lda #0
+ cpx #4
+ beq @track
+ lda #7
+@track:
+ tax
+ stx gofer_fly_phase
+ lda gofer_fly_time,x
+ sta gofer_fly_left
+ inc gofer_fly_active
+@done:
+ rts
+
+gofer_hide_flyby:
+ lda #$ff
+ ldx #0
+@hide:
+ sta $200,x
+ inx
+ inx
+ inx
+ inx
+ cpx #32                       ; Life Force horizontal posture uses at most eight pieces
+ bcc @hide
+ lda #1
+ sta gofer_oam_ready
+ rts
+
+gofer_fly_tick:
+ ldx gofer_fly_phase
+ clc
+ lda gofer_fly_y
+ adc gofer_fly_dy,x
+ sta gofer_fly_y
+ lda gofer_fly_y+1
+ adc gofer_fly_dyhi,x
+ sta gofer_fly_y+1
+ clc
+ adc #16                       ; RC-764 raster begins on NES line 16
+ sta obj_y
+ clc
+ lda gofer_fly_x
+ adc gofer_fly_dx,x
+ sta gofer_fly_x
+ lda gofer_fly_x+1
+ adc gofer_fly_dxhi,x
+ sta gofer_fly_x+1
+ sta obj_x
+ dec gofer_fly_left
+ bne @draw
+ inx
+ cpx #7
+ beq @last
+ cpx #14
+ beq @last
+ stx gofer_fly_phase
+ lda gofer_fly_time,x
+ sta gofer_fly_left
+@draw:
+ lda #0
+ sta oam_pos
+ sta oam_full
+ ldx player
+ beq @ship
+ lda #POSES_PER_PLAYER
+@ship:
+ jsr lat_pose
+ lda #1
+ sta gofer_oam_ready
+ rts
+@last:
+ lda #0
+ sta gofer_fly_active
+ jmp gofer_hide_flyby
+
+; p01:65C5 determines what happens to the shot independently of the
+; enemy's hit points. Carry set lets a penetrating shot reach the next actor.
+gofer_impact:
+ ldx lat_cursor
+ ldy lat_shotlive,x
+ lda gofer_impact_rules,y
+ beq @consume
+ cmp #2
+ beq @ignite
+ sec
+ rts
+@consume:
+ lda #0
+ sta lat_shotlive,x
+ clc
+ rts
+@ignite:
+ lda #15
+ sta lat_shotlive,x
+ lda #0
+ sta gofer_shot_age,x
+ lda lat_shotx,x
+ sec
+ sbc #8
+ bcs @x
+ lda #0
+@x:
+ sta lat_shotx,x
+ lda lat_shoty,x
+ sec
+ sbc #8
+ bcs @y
+ lda #0
+@y:
+ sta lat_shoty,x
+ clc
+ rts
+
+gofer_area_move:
+ ldx lat_cursor
+ lda #GOFER_FLAME_SIZE
+ sta gofer_width
+ sta gofer_height
+ lda gofer_shot_age,x
+ cmp #GOFER_FLAME_LIFE
+ bcs @expired
+ lda lat_motion
+ beq @keep
+ lda lat_shotx,x
+ sec
+ sbc #8
+ sta lat_shotx,x
+ bcc @expired
+@keep:
+ clc
+ rts
+@expired:
+ sec
+ rts
+
+gofer_area_draw:
+ ldx lat_cursor
+ lda gofer_shot_age,x
+ tay
+ lda gofer_fire_slot,y
+ tay
+ lda gofer_fire_offset,y
+ clc
+ adc lat_shoty,x
+ sta obj_y
+ lda gofer_fire_offset+1,y
+ clc
+ adc lat_shotx,x
+ bcs @done
+ sta obj_x
+ lda gofer_shot_age,x
+ tay
+ lda gofer_fire_pose,y
+ jmp lat_pose
+@done:
+ rts
+
+; Convert the last speech/effect waveform to three native VRC7 partials.
+; The eight score voices are silent during this RC-764 control request.
+gofer_voice_frame=$61cc
+gofer_voice_ptr=$61cd
+gofer_voice_values=gs_bank     ; the voice replaces the regular score until its next reset
+gofer_scc_voice:
+ lda gofer_voice_frame
+ bne @read
+ lda gofer_voice_reference+1
+ sta gofer_voice_ptr
+ lda gofer_voice_reference+2
+ sta gofer_voice_ptr+1
+ ldy #0
+@patch:
+ tya
+ tax
+ lda gofer_voice_patch,y
+ jsr gofer_voice_write
+ iny
+ cpy #8
+ bcc @patch
+@read:
+ lda gofer_voice_frame
+ cmp #GOFER_VOICE_FRAMES
+ bcc @tone
+ bne @done
+ ldx #$20
+@off:
+ lda #0
+ jsr gofer_voice_write
+ inx
+ cpx #$23
+ bcc @off
+ inc gofer_voice_frame
+@done:
+ rts
+@tone:
+ lda gofer_voice_ptr
+ sta brief_ptr
+ lda gofer_voice_ptr+1
+ sta brief_ptr+1
+ lda #<gofer_voice_values
+ sta brief_patch_ptr
+ lda #>gofer_voice_values
+ sta brief_patch_ptr+1
+ lda gofer_voice_reference
+ ldx #GOFER_AUX_BANK
+ ldy #8
+ jsr fixed_far_copy
+ clc
+ lda gofer_voice_ptr
+ adc #9
+ sta gofer_voice_ptr
+ bcc @output
+ inc gofer_voice_ptr+1
+@output:
+ ldy #0
+@fm:
+ ldx gofer_voice_registers,y
+ lda gofer_voice_values,y
+ jsr gofer_voice_write
+ iny
+ cpy #9
+ bcc @fm
+ inc gofer_voice_frame
+ rts
+gofer_voice_registers:
+ db $30,$10,$20,$31,$11,$21,$32,$12,$22
+gofer_voice_write:
+ stx $9010
+ nop
+ nop
+ nop
+ sta $9030
+ tya
+ pha
+ ldy #9
+@wait:
+ dey
+ bne @wait
+ pla
+ tay
  rts
 
  include "gofer_final.inc"

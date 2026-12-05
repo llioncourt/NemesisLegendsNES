@@ -2617,6 +2617,7 @@ story_free_61:
  base $c000
  include "ruins.asm"
  include "p3_scene.inc"
+story_free_62:
  pad $e000,$ff
  base $fb82
  include "effect_hooks.asm"
@@ -2634,6 +2635,7 @@ story_free_61:
  base $c100
  include "planet_four.asm"
  include "p4_data.inc"
+story_free_1:
  pad $de00,$ff
  base $c800
 ; Life Force alternates eight-pixel strips. Long beams use both physical
@@ -2770,6 +2772,7 @@ draw_beam_cell:
 
  include "factory_boss.asm"
  include "p4_boss.inc"
+story_free_2:
  pad $e000,$ff
  base $e428
  include "factory_fixed.asm"
@@ -2817,3 +2820,6 @@ story_free_35:
  base GOFER_AUX_START
  include "gofer_aux.asm"
 gofer_aux_end:
+ base $8000
+ include "gofer_movie.asm"
+late_movie_end:

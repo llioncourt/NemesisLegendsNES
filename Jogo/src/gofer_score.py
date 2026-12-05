@@ -31,7 +31,7 @@ def conductor():
 @lru_cache(1)
 def voices():
     row,raw=cartridge('MSX','nemesis3')
-    requests={cue for stage in conductor() for cue,_ in stage}|{9,10,11,0x3e,0x3f,0x40,0x41,0x42,0x49,0x4a,0x4f}
+    requests={cue for stage in conductor() for cue,_ in stage}|{9,10,11,0x3e,0x3f,0x40,0x41,0x42,0x49,0x4a,0x4d,0x4f,0x52}
     scores={int(a['id'][-2:],16):a for a in catalogue(row,'audio') if a['category']=='partituras'}
     result={}
     for request in sorted(requests):
@@ -113,3 +113,41 @@ def compile_score(storage,db):
     out+=db('gofer_tune_offset',offsets)+db('gofer_tune_request',[n for n,_ in entries])
     out+=db('gofer_tune_lo',[p&255 for _,p in entries])+db('gofer_tune_hi',[p>>8 for _,p in entries])
     return out,material
+
+@lru_cache(1)
+def scc_epilogue():
+    """Request 53 streams one signed, 32-sample SCC wave and a new period per tick."""
+    import math
+    import numpy as np
+    src=source();code=src.win((10,11,25))
+    if code.raw(0x633f,5)!=bytes.fromhex('1919228098') or code.word(0x6349)!=32:
+        raise ValueError('RC-764 sampled-wave playback')
+    start=code.word(0x6321);p=start;segments=[];history=[0,0,0]
+    while code(p) or code(p+1):
+        period=(3*int.from_bytes(code.raw(p,2),'big'))&4095
+        wave=np.frombuffer(code.raw(p+2,32),np.int8).astype(float)
+        harmonics=np.abs(np.fft.rfft(wave-wave.mean()))/16
+        eligible=[(float(harmonics[i]),i) for i in range(1,17)
+                  if 3579545*i/(32*(period+1))<=511*(3579545/72)/4096 and harmonics[i]>=0.65]
+        chosen=sorted(eligible,reverse=True)[:3]
+        gains={h:a for a,h in chosen}
+        voices=[h if h in gains else 0 for h in history]
+        for _,h in chosen:
+            if h not in voices:voices[voices.index(0)]=h
+        samples=bytearray()
+        for h in voices:
+            if not h:samples.extend((15,0,0));continue
+            freq=3579545*h/(32*(period+1))
+            block=next(b for b in range(8) if round(freq*2**(19-b)/(3579545/72))<=511)
+            number=round(freq*2**(19-block)/(3579545/72))
+            loss=min(15,max(0,round(-20*math.log10(gains[h]/128)/3)))
+            samples.extend((loss,number&255,16+2*block+(number>>8)))
+        segments.append(samples);history=voices;p+=34
+        if p+2>0xc000:raise ValueError('Missing terminal SCC waveform')
+    return start,code.raw(start,p-start+2),b''.join(segments)
+
+
+def compile_epilogue_sound(storage,db):
+    start,raw,frames=scc_epilogue();bank,addr=storage.intern(frames)
+    return (f'GOFER_VOICE_FRAMES = {len(frames)//9}\n'+db('gofer_voice_reference',struct.pack('<BH',bank,addr))
+            +db('gofer_voice_patch',[0x21,0x21,0x3f,0,0xf0,0xf0,0,0]))

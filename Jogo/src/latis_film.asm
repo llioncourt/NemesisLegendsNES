@@ -71,6 +71,16 @@ lat_film_vblank:
  sta $f000
  lda lat_irq_second
  sta $e010
+ lda gofer_on
+ beq @picture
+ lda gofer_oam_ready
+ beq @picture
+ lda #0
+ sta gofer_oam_ready
+ sta $2003
+ lda #2
+ sta $4014
+@picture:
  ldx #0
  jsr lat_film_chr
  lda #0
@@ -223,51 +233,12 @@ lat_film_show:
  sta lat_film_pages,y
  dey
  bpl @pages
- lda lat_film_directory
- sta $9000
- lda lat_film_directory+1
- sta lat_ptr
- lda lat_film_directory+2
- sta lat_ptr+1
- lda #$82
- sta $e000
- bit $2002
- lda #$20
- sta $2006
- lda #0
- sta $2006
-@packet:
- jsr lat_film_get
- beq @palette
- bmi @literal
- tax
- jsr lat_film_get
-@repeat:
- sta $2007
- dex
- bne @repeat
- jmp @packet
-@literal:
- sec
- sbc #127
- tax
-@bytes:
- jsr lat_film_get
- sta $2007
- dex
- bne @bytes
- jmp @packet
-@palette:
- lda #$3f
- sta $2006
- lda #0
- sta $2006
- ldx #16
-@ink:
- jsr lat_film_get
- sta $2007
- dex
- bne @ink
+ ; Disable both interrupts while borrowing the V5 sample bank at $8000.
+ lda #2
+ sta $8000
+ jsr late_movie
+ lda #3
+ sta $8000
  lda lat_view_mask
  jsr lat_film_shutter
 @activate:

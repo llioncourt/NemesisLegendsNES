@@ -230,12 +230,10 @@ def store_grid(mapped,attrs,walls,storage):
     def add(payload):
         b,a=storage.intern(payload)
         return struct.pack('<BH',b,a)
-    # One seek per 4x4 tile. Absolute strip pointers avoid a multiplication
-    # in the PPU producer and keep each data object inside its 8 KiB window.
-    data=b''.join(strips)
-    sb,sa=storage.intern(data)
-    stride=mapped.shape[0]//4
-    strip_table=b''.join(struct.pack('<H',sa+stride*i) for i in stripes)
+    # First appearances advance through the strip dictionary. Recurring
+    # strips reference their first screen column or repeat the last column.
+    sb,sa=storage.intern(b''.join(strips))
+    strip_table=pack_stripes(stripes,sa,mapped.shape[0]//4)
     # Four row numbers, two high bits per row, attribute byte, collision mask.
     # All row patterns stay in the same mapper window as their block headers.
     row_ids={};packed=bytearray()
@@ -247,6 +245,32 @@ def store_grid(mapped,attrs,walls,storage):
         packed.extend(record[16:])
     block_table=add(bytes(packed)+b''.join(row_ids))
     return len(blocks),len(strips),sb,add(strip_table),block_table
+
+
+def pack_stripes(stripes, address, stride):
+    if not 0<len(stripes)<=160 or not 0<stride<256:
+        raise ValueError(('Field strip directory',len(stripes),stride))
+    result=bytearray(struct.pack('<HB',address,stride))
+    first={}
+    i=0
+    while i<len(stripes):
+        start=i
+        if stripes[i] not in first:
+            while i<len(stripes) and stripes[i] not in first and i-start<64:
+                if stripes[i]!=len(first):raise ValueError('Strip dictionary order')
+                first[stripes[i]]=i
+                i+=1
+            result.append(0xc0+i-start-1)
+        elif i and stripes[i]==stripes[i-1]:
+            while i<len(stripes) and stripes[i]==stripes[start] and i-start<32:i+=1
+            result.append(0xa0+i-start-1)
+        else:
+            # Index 159 can only occur at the last column, never as a reference.
+            result.append(1+first[stripes[i]])
+            i+=1
+    result.append(0)
+    if len(result)>255:raise ValueError('6502 strip cursor')
+    return result
 
 
 def native_tables(decks,tracks,music_base,db):

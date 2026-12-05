@@ -268,6 +268,10 @@ gofer_projectile_move:
  bcc @blaster
  cpy #15
  bcc @diagonal
+ bne @missile
+ lda #15
+ jmp gofer_auxiliary
+@missile:
  jmp gofer_missile_move
 @normal:
  lda #GOFER_SHOT_SPEED
@@ -478,7 +482,9 @@ gofer_draw_weapons:
 @round:
  stx lat_cursor
  lda lat_shotlive,x
- beq @next
+ bne @visible_round
+ jmp @next
+@visible_round:
  tay
  lda lat_shotx,x
  sta obj_x
@@ -492,11 +498,16 @@ gofer_draw_weapons:
  bcc @wave
  cpy #13
  bcc @long
- cpy #16
+ cpy #15
+ beq @fire
  bcs @missile
 @single:
  lda #15
  jsr gofer_pilot_obj
+ jmp @next
+@fire:
+ lda #16
+ jsr gofer_auxiliary
  jmp @next
 @wave:
  lda gofer_shot_age,x

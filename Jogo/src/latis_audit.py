@@ -20,6 +20,30 @@ def field_dictionary(read,ref,count):
     return b''.join(records)
 
 
+def field_stripes(read,ref,width,height):
+    bank,address=ref
+    cursor,stride=struct.unpack('<HB',read(bank,address,3))
+    if stride!=height//4:raise ValueError('Native field strip height')
+    out=[]
+    for offset in range(3,256):
+        op=read(bank,address+offset,1)[0]
+        if op==0:
+            if len(out)!=width//4:raise ValueError('Native field strip width')
+            return out
+        if op>=192:
+            n=op-191
+            out.extend(range(cursor,cursor+stride*n,stride))
+            cursor+=stride*n
+        elif op>=160:
+            if not out:raise ValueError('Repeat before first strip')
+            out.extend([out[-1]]*(op-159))
+        else:
+            if op>len(out):raise ValueError('Forward strip reference')
+            out.append(out[op-1])
+        if len(out)>width//4:raise ValueError('Field strip overflow')
+    raise ValueError('Unterminated field directory')
+
+
 def verify(rom,labels,decks,bosses,film_names,film_sources):
     size=rom[4]*16384
     if (rom[6]>>4 | (rom[7]&240),size,rom[5]*8192)!=(85,524288,262144):
@@ -42,9 +66,9 @@ def verify(rom,labels,decks,bosses,film_names,film_sources):
         regs=list(head[:4]);cx,cy,width,height,strip_bank=struct.unpack_from('<HHHHB',head,20)
         eq((cx,cy),tuple(v-k for v,k in zip(f.first_camera,source['origin'])),('camera',i))
         eq((height,width),source['codes'].shape,('dimensions',i));eq(head[4:20],source['palette'],('palette',i))
-        upper=read(*unpack(head,29),width//4*2)
+        upper=field_stripes(read,unpack(head,29),width,height)
         dictionary=np.frombuffer(field_dictionary(read,unpack(head,32),head[54]),np.uint8).reshape(-1,19)
-        ids=np.array([list(read(strip_bank,entry[0],height//4)) for entry in struct.iter_unpack('<H',upper)]).T
+        ids=np.array([list(read(strip_bank,entry,height//4)) for entry in upper]).T
         block=dictionary[ids]
         def grid(parts,step):return parts.transpose(0,2,1,3).reshape(height//4*step,width//4*step)
         tiles=grid(block[:,:,:16].reshape(*ids.shape,4,4),4)

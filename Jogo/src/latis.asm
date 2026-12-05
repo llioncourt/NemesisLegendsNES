@@ -4,6 +4,8 @@
 lat_hdr=$6200
 lat_blocks_lo=$6600
 lat_blocks_hi=$6700
+lat_strip_lo=$6c60
+lat_strip_hi=$6d60
 lat_queue=$6400
 lat_attrs=$6500
 lat_stage=$6520+32
@@ -511,25 +513,17 @@ lat_sample:
  sta lat_tile
  rts
 @column:
- lda lat_hdr+29
- sta $9000
  lda lat_gx+1
  lsr a
  sta lat_scratch
  lda lat_gx
  ror a
- and #$fe
- clc
- adc lat_hdr+30
- sta lat_ptr
- lda lat_scratch
- adc lat_hdr+31
- sta lat_ptr+1
- ldy #0
- lda (lat_ptr),y
+ lsr lat_scratch
+ ror a
+ tax
+ lda lat_strip_lo,x
  sta lat_other
- iny
- lda (lat_ptr),y
+ lda lat_strip_hi,x
  sta lat_other+1
  lda lat_hdr+28
  sta $9000

@@ -117,7 +117,6 @@ def main_caption_decks(atlas):
 
 def caption_cart(atlas,storage,db,additional,placement):
     import struct
-    groups=ending_sequences()
     ids=sorted(set(placement)|set(additional))
     placement.update(allocate_captions(atlas,set(ids)-set(placement)))
     def far(blob):return struct.pack('<BH',*storage.intern(blob))
@@ -133,14 +132,6 @@ def caption_cart(atlas,storage,db,additional,placement):
         records[i]=far(bytes(block))
     refs=far(b''.join(records[i] for i in ids))
     out=f'GOFER_CAP_BANK = {refs[0]}\nGOFER_CAP_DIR = {int.from_bytes(refs[1:],"little")}\n'
-    show=[]
-    for which in (0,1):
-        packet=bytearray()
-        for (call,entries),tune in zip(groups,ending_tunes(),strict=True):
-            for ja,en,ticks in entries:
-                packet.extend(struct.pack('<BBHB',ids.index((ja,en)[which]),int(call in (0x87cf,0x8833)),ticks,tune))
-        show.append(far(bytes(packet)+b'\xff'))
-    for i,n in enumerate(('bank','lo','hi')):out+=db('gofer_end_'+n,[r[i] for r in show])
     return out,ids,tuple(struct.unpack('<BH',refs))
 
 @lru_cache(None)

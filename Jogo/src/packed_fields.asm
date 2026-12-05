@@ -37,6 +37,13 @@ packed_column:
  sta seq_ptr
  lda room_sequence_hi,x
  sta seq_ptr+1
+ clc
+ lda seq_ptr
+ adc #24
+ sta packed_run+packed_slice_lo-packed_decoder+1
+ lda seq_ptr+1
+ adc #0
+ sta packed_run+packed_slice_hi-packed_decoder+1
  lda #<packed_header
  sta record_ptr
  lda #>packed_header
@@ -152,9 +159,34 @@ packed_attr:
 packed_vlo:
  lda $ffff,x
  sta seq_ptr
+ lda packed_run+packed_vhi-packed_decoder+2
+ beq packed_slice_id
 packed_vhi:
  lda $ffff,x
  sta seq_ptr+1
+ jmp packed_run+packed_slice_ready-packed_decoder
+packed_slice_id:
+ ; Up to 256 five-byte slices use byte IDs. Two larger fields keep words.
+ sta seq_ptr+1
+ lda seq_ptr
+ asl a
+ rol seq_ptr+1
+ asl a
+ rol seq_ptr+1
+ clc
+ adc seq_ptr
+ bcc packed_slice_base
+ inc seq_ptr+1
+packed_slice_base:
+ clc
+packed_slice_lo:
+ adc #$ff
+ sta seq_ptr
+ lda seq_ptr+1
+packed_slice_hi:
+ adc #$ff
+ sta seq_ptr+1
+packed_slice_ready:
  ldy #4
  lda (seq_ptr),y
  ldx packed_band

@@ -174,3 +174,20 @@ def native_actor_tables(db):
     out+=db('gofer_loose_actor',types)+db('gofer_loose_delay',[0,112,4,144,10,1,6,48,64,1,1,96,112])
     out+=db('gofer_opening_y',w.raw(0x73c5,8))+db('gofer_sweep_y',w.raw(0x72d3,8))
     return out
+
+def shot_contacts(db):
+    src=source();w=src.win((1,2,3));s=src.win((1,4,5))
+    if any(w(pc)!=0xfe for pc in (0x65cb,0x65cf,0x65d3,0x65d6,0x65d9,0x65dc)) or w(0x65e0)!=0xd6:
+        raise ValueError('RC-764 projectile impact branches')
+    ignite=(w(0x65cc),w(0x65d0))
+    pierce={w(0x65d4),w(0x65d7),w(0x65da)}|set(range(w(0x65e1),w(0x65e1)+w(0x65e3)))
+    pierce.discard(w(0x65dd))
+    lifetime=s(0x9262);size=s(0x9266)
+    if size!=s(0x926a) or s(0x925a)!=15:raise ValueError('RC-764 flame dimensions')
+    pattern_count=(s(0x92c2)-s(0x92c6))//s(0x92c0)
+    if pattern_count!=3:raise ValueError('RC-764 flame pattern sequence')
+    out=db('gofer_impact_rules',[2 if i in ignite else int(i in pierce) for i in range(25)])
+    out+=f'GOFER_FLAME_LIFE = {lifetime}\nGOFER_FLAME_SIZE = {size}\n'
+    out+=db('gofer_fire_offset',s.raw(s.word(0x92a0),8))
+    out+=db('gofer_fire_slot',[2*((t//pattern_count)%4) for t in range(lifetime)])
+    return out+db('gofer_fire_pose',[12+t%pattern_count for t in range(lifetime)])

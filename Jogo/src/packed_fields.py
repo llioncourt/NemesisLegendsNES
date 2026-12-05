@@ -47,8 +47,11 @@ def encode(columns, storage):
     pointers = [stripe+6*n for n in sequence]
     dirs = [words(pointers,k) for k in range(2)]
     for lane in range(4):
-        operands = [vertical+5*b[lane] for b in blocks]
-        dirs.extend(words(operands,k) for k in range(2))
+        if len(slices)<=256:
+            dirs.extend((put(bytes(b[lane] for b in blocks)),None))
+        else:
+            operands = [vertical+5*b[lane] for b in blocks]
+            dirs.extend(words(operands,k) for k in range(2))
     dirs.append(put(bytes(b[-1] for b in blocks)))
     extra = bytes(c[31] for c in columns)
     dirs.append(put(extra) if any(extra) else None)
@@ -73,7 +76,8 @@ def cartridge_column(read,bank,addr,x):
     output = bytearray(32)
     wall = 0
     for band,b in enumerate(read(bank,strip,6)):
-        v = address(*dirs[lane:lane+2],b)
+        low,high=dirs[lane:lane+2]
+        v=address(low,high,b) if high else addr+24+5*read(bank,low+b,1)[0]
         tiles = read(bank,v,5)
         output[4*band:4*band+4] = tiles[:4]
         wall |= tiles[4] << (4*band)

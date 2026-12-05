@@ -30,10 +30,10 @@ def verify(rom, directory, courses):
         tiles=np.zeros((24,width),np.uint8)
         walls=np.zeros_like(tiles,bool)
         attributes=np.zeros((12,width//2),np.uint8)
-        upper=read(*ptr(h,29),2*(width//4))
-        from latis_audit import field_dictionary
+        from latis_audit import field_dictionary,field_stripes
+        upper=field_stripes(read,ptr(h,29),width,height)
         blocks=field_dictionary(read,ptr(h,32),h[54])
-        for x,(q,) in enumerate(struct.iter_unpack('<H',upper)):
+        for x,q in enumerate(upper):
             for y,code in enumerate(read(stripbank,q,height//4)):
                 block=blocks[19*code:19*(code+1)]
                 tiles[4*y:4*y+4,4*x:4*x+4]=np.frombuffer(block[:16],np.uint8).reshape(4,4)
@@ -78,8 +78,9 @@ def verify(rom, directory, courses):
                            chr_hash=hashlib.sha256(expected.tobytes()).hexdigest()))
     return result
 
-def verify_ending(rom,labels,ids,directory):
-    from gofer_story import caption_rows,ending_sequences,ending_tunes
+def verify_ending(rom,labels,ids,directory,film_root,first,proof,order):
+    from gofer_story import caption_rows,ending_sequences
+    from gofer_epilogue import playlist
     from extract_nemesis3_msx import BANKS_20
     chapter=35
     def read(bank,addr,n):
@@ -95,13 +96,21 @@ def verify_ending(rom,labels,ids,directory):
     for lane in range(2):
         deck=bytes(read(chapter,labels['gofer_end_'+n]+lane,1)[0] for n in ('bank','lo','hi'))
         bank,pos=triple(deck)
-        for (pc,group),wanted_tune in zip(expected_groups,ending_tunes(),strict=True):
-            for ja,en,ticks in group:
-                index,hidden,hold,tune=struct.unpack('<BBHB',read(bank,pos,5));pos+=5
-                if tune!=wanted_tune or ids[index]!=(ja,en)[lane] or hold!=ticks or hidden!=int(pc in (0x87cf,0x8833)):
-                    raise ValueError(('Native ending cue',hex(pc),lane))
-                events+=1
-        if read(bank,pos,1)!=bytes([255]):raise ValueError('Unterminated ending playlist')
+        routes=[[],[]]
+        while read(bank,pos,1)!=b'\xff':
+            index,flags,ticks,tune=struct.unpack('<BBHB',read(bank,pos,5));pos+=5
+            if flags&124 or flags&3==3:raise ValueError(('Ending flags',lane,flags))
+            key,caption=order[index-first] if flags&128 else (None,ids[index])
+            if flags&128 and not first<=index<first+len(order):raise ValueError('Epilogue picture number')
+            for secret,route in enumerate(routes):
+                if (flags&3) in (0,1 if secret else 2):route.append((key,caption,ticks,tune))
+            events+=1
+        for secret,route in enumerate(routes):
+            if route!=playlist(lane,secret):raise ValueError(('Ending playlist readback',secret,lane))
+            wanted=[entry[lane] for pc,group in expected_groups
+                    if pc not in ((0x8945,0x897c) if secret else (0x87cf,0x8833)) for entry in group]
+            if [cap for _,cap,_,_ in route if cap is not None]!=wanted:
+                raise ValueError(('Mutually exclusive RC-764 dialogue',lane,secret))
     for idx,n in enumerate(ids):
         bank,pos=triple(root[3*idx:3*idx+3])
         deck=read(bank,pos,4);blank,count=read(bank,pos+4,2);pos+=6
@@ -120,8 +129,10 @@ def verify_ending(rom,labels,ids,directory):
                 glyphs.add(wanted);painted+=1
             pos+=size
     used={c for _,group in expected_groups for ja,en,_ in group for c in (ja,en)}
+    frames=verify_epilogue_screens(rom,read,film_root,first,proof,order,ids)
     return dict(cards=len(used),font_catalogue_cards=len(ids),source_tables=len(expected_groups),language_cues=events,
-                distinct_glyphs=len(glyphs),checked_glyph_placements=painted,secret=11)
+                distinct_glyphs=len(glyphs),checked_glyph_placements=painted,secret=11,art=frames,
+                compositions=len(order),route_cues=[len(playlist(1,s)) for s in (0,1)])
 
 def verify_score(rom,labels):
     from gofer_score import conductor,voices
@@ -458,3 +469,91 @@ def verify_battles(rom, labels, references, final_ref, field_directory):
         elif errors!=ref['changed_pixels']:raise ValueError(('Battle CHR',k,errors,ref['changed_pixels']))
         result.append(item)
     return result
+
+def verify_epilogue_screens(rom,read,root,first,proof,order,ids):
+    from gofer_story import caption_rows
+    from gofer_tiles import unpack
+    def far(b):return struct.unpack('<BH',b)
+    def packet(bank,pc,size):
+        out=bytearray()
+        while True:
+            n=read(bank,pc,1)[0];pc+=1
+            if not n:break
+            if n<128:out+=read(bank,pc,1)*n;pc+=1
+            else:n-=127;out+=read(bank,pc,n);pc+=n
+            if len(out)>size:raise ValueError('Movie slab overflow')
+        if len(out)!=size:raise ValueError('Movie slab truncation')
+        return out
+    bank,pc=root
+    hardware=np.frombuffer(rom[16+16384*rom[4]:],np.uint8).reshape(256,64,16)
+    images={p['name']:p for p in proof};seen={};slots={}
+    for i,(key,cap) in enumerate(order):
+        rec=read(bank,pc+6*(first+i),6)
+        blob,addr=far(rec[:3])
+        if not blob&128:raise ValueError('Epilogue slab descriptor')
+        frame=read(blob&63,addr,4)
+        if frame[3]!=(255 if cap is None else ids.index(cap)):raise ValueError('Epilogue title overlay')
+        if cap is not None and any(not 18<=p//32<=20 for p,_ in caption_rows(cap)):
+            raise ValueError(('Caption covers changing hardware band',key,cap))
+        physical=frame[:3]+rec[3:]
+        if key in ('arrival','departure'):key='planet3'
+        if key in seen:
+            if seen[key]!=physical:raise ValueError(('Regional edition changes art',key))
+            continue
+        seen[key]=physical
+        h=read(*far(frame[:3]),40);regs=np.frombuffer(read(*far(rec[3:]),32),np.uint8)
+        screen=b''.join(packet(*far(h[3*j:3*j+3]),size)
+                        for j,size in enumerate((160,96,96,96,96,96,96,288)))
+        source=images[key];q=np.zeros((16,16),np.uint8);q[1:13]=source['attrs']
+        att=(q[::2,::2]+4*q[::2,1::2]+16*q[1::2,::2]+64*q[1::2,1::2]).tobytes()
+        if screen[960:]!=att or h[24:]!=source['palette']:raise ValueError(('Movie colour readback',key))
+        nt=np.frombuffer(screen[:960],np.uint8).reshape(30,32);error=0
+        for band in range(8):
+            y=3*band;names=nt[y+2:y+5];pages=regs[4*band:4*band+4]
+            real=hardware[pages[names//64],names%64].reshape(-1,16)
+            original=np.frombuffer(source['source_sheet'],np.uint8).reshape(-1,16)[source['grid'][y:y+3]].reshape(-1,16)
+            error+=int(np.count_nonzero(unpack(real)!=unpack(original)))
+        if error!=source['changed_palette_indices']:raise ValueError(('Epilogue tile mismatch',key))
+        slots[key]={k:source[k] for k in ('source_graphics','source_names','changed_palette_indices')}
+    if set(seen)!=set(images):raise ValueError(('Unreachable ending graphics',set(images)-set(seen)))
+    return slots
+
+def verify_epilogue_motion(rom,labels):
+    from gofer_epilogue import flybys
+    from gofer_score import scc_epilogue
+    def read(bank,pc,n):
+        if (pc&8191)+n>8192:raise ValueError(('RC-764 operand crosses bank',pc))
+        off=16+8192*bank+(pc&8191)
+        return rom[off:off+n]
+    def table(label,n):return read(34,labels[label],n)
+    original=source()
+    source_ending=original.win((26,27,29));gun=original.win((1,2,3))
+    flight=[]
+    for i,(initial_y,initial_x,expected) in enumerate(flybys()):
+        pos=list(struct.unpack('<HH',table('gofer_origin_'+str(i),4)))
+        if pos!=[initial_y,initial_x]:raise ValueError('Epilogue flight initial position')
+        count=source_ending(0x8af3);dur=table('gofer_fly_time',2*count)
+        dy=table('gofer_fly_dy',2*count);dyh=table('gofer_fly_dyhi',2*count)
+        dx=table('gofer_fly_dx',2*count);dxh=table('gofer_fly_dxhi',2*count)
+        coords=bytearray()
+        for phase,(time,vy,vx) in enumerate(expected,i*count):
+            sy=int.from_bytes(bytes([dy[phase],dyh[phase]]),'little',signed=True)
+            sx=int.from_bytes(bytes([dx[phase],dxh[phase]]),'little',signed=True)
+            if (dur[phase],sy,sx)!=(time,vy,vx):raise ValueError(('Cinematic flight segment',phase))
+            for tick in range(time):
+                pos=[(pos[0]+sy)&65535,(pos[1]+sx)&65535]
+                coords.extend((pos[0]>>8,pos[1]>>8))
+        flight.append(dict(ticks=len(coords)//2,positions_sha256=hashlib.sha256(coords).hexdigest()))
+    rules=table('gofer_impact_rules',25)
+    expected={i:1 for i in (*range(gun(0x65e1),gun(0x65e1)+gun(0x65e3)),gun(0x65d4),gun(0x65d7),gun(0x65da))}
+    expected[gun(0x65dd)]=0
+    for at in (0x65cc,0x65d0):expected[gun(at)]=2
+    if rules!=bytes(expected.get(i,0) for i in range(25)):raise ValueError('Weapon impact rules')
+    start,raw,signal=scc_epilogue()
+    bank,addr=struct.unpack('<BH',table('gofer_voice_reference',3))
+    native=read(bank,addr,len(signal))
+    if native!=signal:raise ValueError('Native final SCC-to-FM effect')
+    requests=read(35,labels['gofer_song_id'],labels['gofer_song_bank']-labels['gofer_song_id'])
+    if not {0x4d,0x52}.issubset(requests):raise ValueError('Missing emergency sound')
+    return dict(flybys=flight,impact_classes=len(rules),waveform_source=hex(start),source_waveform_frames=(len(raw)-2)//34,
+                fm_events=len(signal)//3,register_bytes=len(signal),native_voice_sha256=hashlib.sha256(native).hexdigest())

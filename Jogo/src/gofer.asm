@@ -1272,7 +1272,9 @@ gofer_shots:
  jmp @more
 @move_round:
  jsr gofer_projectile_move
- bcs @remove
+ bcc @position
+ jmp @remove
+@position:
  lda lat_shotx,x
  sta obj_x
  lda lat_shoty,x
@@ -1280,7 +1282,17 @@ gofer_shots:
  jsr gofer_gate
  dw lat_wall
  lda lat_solid
- bne @remove
+ beq @battle
+ ldx lat_cursor
+ lda lat_shotlive,x
+ cmp #15                        ; existing area fire can overlap its impact wall
+ beq @battle
+ cmp #$12
+ beq @impact
+ cmp #$16
+ beq @impact
+ jmp @remove
+@battle:
  lda lat_boss_id
  beq @enemies
  lda #1
@@ -1288,7 +1300,11 @@ gofer_shots:
  bcc @enemies
  jsr gofer_gate
  dw lat_part_hit
- bcs @remove
+ bcc @enemies
+@impact:
+ lda #14
+ jsr gofer_auxiliary
+ jmp @more
 @enemies:
  ldx #11
 @probe:
@@ -1327,11 +1343,23 @@ gofer_shots:
 @hit:
  lda lat_hp,x
  cmp #255
- beq @remove
+ beq @skip
+ stx lat_actor
+ ldy lat_cursor
+ lda lat_shotlive,y
+ cmp #$11
+ beq @defeat
+ cmp #$15
+ beq @defeat
  dec lat_hp,x
- bne @remove
+ bne @spent
+@defeat:
  jsr gofer_defeat
- jmp @remove
+@spent:
+ lda #14
+ jsr gofer_auxiliary
+ bcc @more
+ ldx lat_actor                   ; a piercing beam can also hit overlapping enemies
 @skip:
  dex
  bpl @probe
@@ -1823,6 +1851,8 @@ gofer_ending:
  sta gofer_end_extra
 gofer_final_film:
  jsr blank_field
+ lda #11
+ jsr gofer_auxiliary
  jsr gofer_quiet
  lda #255
  sta gs_song
@@ -1905,9 +1935,15 @@ gofer_final_film:
  inc gofer_caption_ptr+1
 @filter:
  lda gofer_caption_bytes+1
- and #1
+ and #3
  beq @screen
- lda gofer_end_extra
+ ldx gofer_end_extra
+ beq @normal_route
+ cmp #2
+ beq @cue
+ bne @screen
+@normal_route:
+ cmp #1
  beq @cue
 @screen:
  lda gofer_caption_bytes+2
@@ -1918,6 +1954,8 @@ gofer_final_film:
  bpl @text
  lda #1
  sta lat_film_mode
+ lda #12
+ jsr gofer_auxiliary
  lda gofer_caption_bytes
  ldx #8
  jsr gofer_gate
@@ -1937,6 +1975,11 @@ gofer_final_film:
  cmp gofer_caption_clock
  beq @wait
  sta gofer_caption_clock
+ lda gofer_fly_active
+ beq @music_tick
+ lda #13
+ jsr gofer_auxiliary
+@music_tick:
  lda music_off
  bne @pad
  lda gofer_caption_bytes+4

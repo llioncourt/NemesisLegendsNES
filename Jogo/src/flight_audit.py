@@ -101,8 +101,14 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
     fixed_module=25*8192
     factory_end=fixed_module+1000+0x3500+92+28
     extensions=modules[fixed_module+1000:factory_end]
-    auxiliary=modules[factory_end+5*8192:]
     a,z=labels['gofer_aux_dispatch'],labels['gofer_aux_end']
+    ext_start=factory_end+5*8192
+    auxiliary=modules[ext_start:ext_start+z-a]
+    movie=modules[ext_start+z-a:]
+    if not movie or len(movie)!=labels['late_movie_end']-0x8000 or prg(2,0x8000,len(movie))!=movie:
+        raise ValueError('Epilogue decoder differs from linked PRG')
+    if len(movie)>0x340 or any(b!=255 for b in ref[16+2*8192:16+2*8192+len(movie)]):
+        raise ValueError('Epilogue overlaps the original DPCM range')
     if not auxiliary or len(auxiliary)!=z-a or prg(34,a,len(auxiliary))!=auxiliary:
         raise ValueError('Fourth chapter auxiliary code differs from linked PRG')
     gate=bytes.fromhex('a2228e009020')+struct.pack('<H',a)+bytes.fromhex('0848a9238d0090682860')
@@ -110,7 +116,9 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
         raise ValueError('Fourth chapter return bank')
     for bank,address,part in [(1,0xc100,extensions[:0x1d00]),(2,0xc800,extensions[0x1d00:0x3500])]:
         original=ref[16+8192*bank+(address&8191):16+8192*bank+(address&8191)+len(part)]
-        if any(b!=255 for b in original) or prg(bank,address,len(part))!=part:raise ValueError("Factory PRG overlays V5 code")
+        used=labels['story_free_'+str(bank)]-address
+        if (any(b!=255 for b in original) or not 0<used<=len(part) or any(b!=255 for b in part[used:])
+                or prg(bank,address,used)!=part[:used]):raise ValueError('Banked factory code differs from assembly')
     for start,chunk in ((0x1b82,modules[fixed_module:fixed_module+332]),(0x1d46,modules[fixed_module+332:fixed_module+685]),(0x1ebf,modules[fixed_module+685:fixed_module+1000]),(0x428,extensions[0x3500:0x355c]),(0x4a4,extensions[0x355c:])):
         if want[start:start+len(chunk)]!=b"\xff"*len(chunk) or fixed[start:start+len(chunk)]!=chunk:
             raise ValueError("Field effects must occupy unused V5 fixed PRG")
@@ -153,7 +161,7 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
     sprites=meta['sprite_page']*1024
     if final[sprites:]!=original[sprites:] or any(ref[16+32768+used_v5_chr:]):
         raise ValueError("V5 title sprites")
-    if prg(0,0x8000,8192)!=ref[16:16+8192] or prg(2,0xc000,0x800)!=ref[16+2*8192:16+2*8192+0x800]:
+    if prg(0,0x8000,8192)!=ref[16:16+8192] or prg(2,0xc000+len(movie),0x800-len(movie))!=ref[16+2*8192+len(movie):16+2*8192+0x800]:
         raise ValueError("V5 audio / DPCM bank changed")
     second=bytearray(prg(1,0xa000,8192));second[0x47:0xf8]=b"\xff"*177
     second[0x100:0x1e00]=bytes([255])*0x1d00
