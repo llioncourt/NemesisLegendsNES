@@ -149,26 +149,7 @@ gofer_mount:
  sta gofer_field_deck,x
  dex
  bpl @decks
- lda lat_hdr+33
- sta lat_ptr
- lda lat_hdr+34
- sta lat_ptr+1
- ldx #0
-@block:
- lda lat_ptr
- sta lat_blocks_lo,x
- lda lat_ptr+1
- sta lat_blocks_hi,x
- clc
- lda lat_ptr
- adc #19
- sta lat_ptr
- bcc @index
- inc lat_ptr+1
-@index:
- inx
- cpx lat_hdr+54
- bne @block
+ jsr lat_block_index
  ldx #0
 @streams:
  ldy gofer_stream_header,x
@@ -191,6 +172,8 @@ gofer_mount:
  jsr gofer_gate
  dw lat_prime
  jsr gofer_quiet
+ lda #255
+ sta gs_song
  jsr gofer_render
  lda #0
  sta $2003
@@ -304,6 +287,7 @@ gofer_frame:
  jmp gofer_frame
 
 gofer_audio:
+ jsr gofer_conductor
  lda #FX_BANK
  sta gofer_bank
  lda #<fx_preview
@@ -612,6 +596,48 @@ gofer_wr_restore:
  pla
  plp
  rts
+gofer_wr_score_byte:
+ lda gs_bank,x
+ sta $9000
+ lda gs_pc_lo,x
+ sta lat_ptr
+ lda gs_pc_hi,x
+ sta lat_ptr+1
+ ldy #0
+ lda (lat_ptr),y
+ inc gs_pc_lo,x
+ bne @done
+ inc gs_pc_hi,x
+@done:
+ jmp gofer_wr_restore
+
+gofer_wr_presets:
+ lda #END_CODE_BANK
+ sta $9000
+ ldx #4
+@voice:
+ txa
+ ora #$30
+ sta fm_dest
+ lda fm_presets,x
+ jsr fm_write
+ dex
+ bpl @voice
+ jmp gofer_wr_restore
+
+gofer_wr_note:
+ pha
+ lda #END_CODE_BANK
+ sta $9000
+ pla
+ cpx #3
+ bcc @apu
+ jsr fm_set_pitch
+ jmp gofer_wr_restore
+@apu:
+ jsr chapter_note
+ jmp gofer_wr_restore
+
 gofer_wr_vblank:
  lda #0
  sta $f000
@@ -662,37 +688,6 @@ gofer_wr_raster:
  rts
 gofer_wr_reload:
  db 224,224,224,240,0
-gofer_wr_line:
- lda gofer_bank
- sta $9000
- ldx #0
-@packet:
- jsr lat_film_get
- tay
- bmi @literal
- sta gofer_line_kind
- jsr lat_film_get
-@run:
- sta lat_arena_line,x
- inx
- dec gofer_line_kind
- bne @run
- beq @test
-@literal:
- and #127
- sta gofer_line_kind
-@next:
- jsr lat_film_get
- sta lat_arena_line,x
- inx
- dec gofer_line_kind
- bne @next
-@test:
- cpx gofer_line_target
- bcc @packet
- lda #GOFER_BANK
- sta $9000
- rts
 gofer_wr_text_nmi:
  lda #0
  sta $f000
@@ -705,7 +700,6 @@ gofer_wr_end:
  base gofer_wr_source+(gofer_wr_end-$7400)
 
 gofer_guard_deck=$7600
-gofer_line_fill=$7588
 gofer_line_kind=$7589
 gofer_line_target=$758a
 gofer_fought=$758b
@@ -1005,52 +999,6 @@ gofer_guard_offsets:
 
 ; The boss artwork is streamed into the second CIRAM page. Its top eight
 ; rows still contain the HUD and all visible rows commit before the swap.
-gofer_arena_row:
- ldx lat_arena_cursor
- lda #32
- cpx #22
- bcc @size
- lda #48
-@size:
- sta gofer_line_target
- sta lat_arena_pending
- lda lat_arena_p
- sta lat_ptr
- lda lat_arena_p+1
- sta lat_ptr+1
- lda lat_arena_b
- sta gofer_bank
- lda #0
- sta gofer_line_fill
- jsr gofer_wr_line
- lda lat_ptr
- sta lat_arena_p
- lda lat_ptr+1
- sta lat_arena_p+1
- ldx lat_arena_cursor
- lda #$23
- sta lat_arena_high
- lda #$d0
- cpx #22
- beq @addr
- txa
- lsr a
- lsr a
- lsr a
- clc
- adc #$21
- sta lat_arena_high
- txa
- asl a
- asl a
- asl a
- asl a
- asl a
-@addr:
- sta lat_arena_low
- inc lat_arena_cursor
- rts
-
 gofer_flight_combat:
  jsr gofer_waves
  jsr gofer_objects
@@ -1231,23 +1179,38 @@ gofer_render:
  lda lat_shipy
  sec
  sbc lat_ay,x
- bcc @topgun
+ bcs @abs
+ eor #255
+ clc
+ adc #1
+@abs:
+ ldy #0
+ cmp #12
+ bcc @aim
+ iny
  cmp #32
- lda #1
- adc #0
- jmp @gun
-@topgun:
- lda #0
-@gun:
+ bcc @aim
+ iny
+ cmp #56
+ bcc @aim
+ iny
+ cmp #80
+ bcc @aim
+ iny
+@aim:
+ tya
  ldy gofer_kind_flags,x
+ pha
  tya
  and #$20
  beq @lower
- lda #5
- bne @gunbase
+ pla
+ clc
+ adc #5
+ bne @gun
 @lower:
- lda #0
-@gunbase:
+ pla
+@gun:
  clc
  adc #SECOND_TURRET
  jmp @pose
@@ -1280,7 +1243,9 @@ gofer_render:
 @next:
  ldx lat_actor
  dex
- bpl @objects
+ bmi @bolts_start
+ jmp @objects
+@bolts_start:
  ldx #7
 @bolts:
  stx lat_actor
@@ -1464,7 +1429,7 @@ gofer_pieces:
  adc #4
  cmp #16
  bcs @move
- lda #38
+ lda room                     ; p01:62E8 reloads this stage after the vortex
  jmp gofer_commit
 @move:
  lda lat_motion
@@ -1484,7 +1449,7 @@ gofer_pieces:
 gofer_narrator=$7618
 gofer_caption_ptr=$7619
 gofer_caption_ticks=$761c
-gofer_caption_bytes=$7620
+gofer_caption_bytes=$762a
 gofer_caption_clock=$7624
 gofer_end_extra=$7625
 gofer_picture_src=$7626
@@ -1505,6 +1470,8 @@ gofer_ending:
 gofer_final_film:
  jsr blank_field
  jsr gofer_quiet
+ lda #255
+ sta gs_song
  lda #2
  sta lat_film_mode
  ldx #0
@@ -1529,14 +1496,14 @@ gofer_final_film:
  sta brief_patch_ptr+1
  lda gofer_narrator
  ldx #GOFER_BANK
- ldy #3
+ ldy #4
  jsr fixed_far_copy
  lda gofer_caption_bytes
  cmp #255
  beq @exit
  clc
  lda gofer_caption_ptr
- adc #4
+ adc #5
  sta gofer_caption_ptr
  bcc @filter
  inc gofer_caption_ptr+1
@@ -1557,6 +1524,11 @@ gofer_final_film:
  cmp gofer_caption_clock
  beq @wait
  sta gofer_caption_clock
+ lda music_off
+ bne @pad
+ lda gofer_caption_bytes+4
+ jsr gofer_score_tick
+@pad:
  jsr gofer_gate
  dw lat_poll_pad
  ldx cin_preview
@@ -1689,3 +1661,97 @@ gofer_text_screen:
  rts
 gofer_text_end:
  base gofer_text_source+(gofer_text_end-$7500)
+
+; Both late chapters use the same randomly addressable terrain format.
+; The decoder executes from WRAM while the terrain bank is selected.
+lat_row_base=$63fa
+lat_install_sampler:
+ ldx #lat_sampler_end-$6300-1
+@copy:
+ lda lat_sampler_source,x
+ sta $6300,x
+ dex
+ cpx #255
+ bne @copy
+ rts
+lat_sampler_source:
+ base $6300
+lat_mapped_cell:
+ lda lat_gy
+ and #3
+ tay
+ lda (lat_ptr),y
+ sta lat_other
+ tya
+ tax
+ ldy #4
+ lda (lat_ptr),y
+@high:
+ cpx #0
+ beq @row
+ lsr a
+ lsr a
+ dex
+ bne @high
+@row:
+ and #3
+ sta lat_other+1
+ asl lat_other
+ rol lat_other+1
+ asl lat_other
+ rol lat_other+1
+ clc
+ lda lat_other
+ adc lat_row_base
+ sta lat_other
+ lda lat_other+1
+ adc lat_row_base+1
+ sta lat_other+1
+ lda lat_gx
+ and #3
+ tay
+ lda (lat_other),y
+ sta lat_tile
+ lda lat_gy
+ and #3
+ asl a
+ asl a
+ sta lat_scratch
+ tya
+ ora lat_scratch
+ tay
+ and #7
+ tax
+ tya
+ lsr a
+ lsr a
+ lsr a
+ clc
+ adc #6
+ tay
+ lda (lat_ptr),y
+ and lat_masks,x
+ sta lat_solid
+ lda lat_gy
+ and #2
+ sta lat_scratch
+ lda lat_gx
+ lsr a
+ and #1
+ ora lat_scratch
+ tax
+ ldy #5
+ lda (lat_ptr),y
+@shift:
+ cpx #0
+ beq @ink
+ lsr a
+ lsr a
+ dex
+ bne @shift
+@ink:
+ and #3
+ sta lat_color
+ rts
+lat_sampler_end:
+ base lat_sampler_source+(lat_sampler_end-$6300)

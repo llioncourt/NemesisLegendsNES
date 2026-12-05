@@ -146,44 +146,60 @@ lat_select_view:
 lat_arena_stream:
  lda lat_arena_mode
  cmp #1
- bne @fight
+ beq @queue
+ jmp @fight
+@queue:
  lda lat_arena_pending
- bne @return
- lda gofer_on
- beq @legacy_row
- jmp gofer_arena_row
-@legacy_row:
+ beq @empty
+ rts
+@empty:
  ldx lat_arena_cursor
  lda #32
- cpx #21
- bcc @row
+ cpx lat_field_rows
+ bcc @size
  lda #48
-@row:
- sta lat_arena_pending
+@size:
+ sta gofer_line_target
  lda lat_arena_b
  sta $9000
  lda lat_arena_p
  sta lat_ptr
  lda lat_arena_p+1
  sta lat_ptr+1
- ldy #0
-@copy:
- lda (lat_ptr),y
- sta lat_arena_line,y
- iny
- cpy lat_arena_pending
- bcc @copy
- tya
- clc
- adc lat_arena_p
+ ldx #0
+@packet:
+ jsr lat_film_get
+ bmi @literal
+ sta gofer_line_kind
+ jsr lat_film_get
+@repeat:
+ sta lat_arena_line,x
+ inx
+ dec gofer_line_kind
+ bne @repeat
+ beq @test
+@literal:
+ and #127
+ sta gofer_line_kind
+@one:
+ jsr lat_film_get
+ sta lat_arena_line,x
+ inx
+ dec gofer_line_kind
+ bne @one
+@test:
+ cpx gofer_line_target
+ bcc @packet
+ lda lat_ptr
  sta lat_arena_p
- bcc @addr
- inc lat_arena_p+1
+ lda lat_ptr+1
+ sta lat_arena_p+1
+ ldx lat_arena_cursor
 @addr:
  lda #$23
  sta lat_arena_high
  lda #$d0
- cpx #21
+ cpx lat_field_rows
  beq @low
  txa
  lsr a
@@ -201,6 +217,8 @@ lat_arena_stream:
 @low:
  sta lat_arena_low
  inc lat_arena_cursor
+ lda gofer_line_target
+ sta lat_arena_pending
 @return:
  rts
 @fight:

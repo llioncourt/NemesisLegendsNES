@@ -236,7 +236,16 @@ def store_grid(mapped,attrs,walls,storage):
     sb,sa=storage.add(data)
     stride=mapped.shape[0]//4
     strip_table=b''.join(struct.pack('<H',sa+stride*i) for i in stripes)
-    block_table=add(b''.join(blocks))
+    # Four row numbers, two high bits per row, attribute byte, collision mask.
+    # All row patterns stay in the same mapper window as their block headers.
+    row_ids={};packed=bytearray()
+    for record in blocks:
+        rows=[row_ids.setdefault(record[i:i+4],len(row_ids)) for i in range(0,16,4)]
+        if max(rows)>=1024:raise ValueError('Native field row dictionary')
+        packed.extend(n&255 for n in rows)
+        packed.append(sum((n>>8)<<(2*i) for i,n in enumerate(rows)))
+        packed.extend(record[16:])
+    block_table=add(bytes(packed)+b''.join(row_ids))
     return len(blocks),len(strips),sb,add(strip_table),block_table
 
 

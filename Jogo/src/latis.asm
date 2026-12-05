@@ -165,26 +165,7 @@ lat_start:
  lda lat_y
  and #3
  sta lat_py
- lda lat_hdr+33
- sta lat_ptr
- lda lat_hdr+34
- sta lat_ptr+1
- ldx #0
-@blocks:
- lda lat_ptr
- sta lat_blocks_lo,x
- lda lat_ptr+1
- sta lat_blocks_hi,x
- clc
- lda lat_ptr
- adc #19
- sta lat_ptr
- bcc @next_block
- inc lat_ptr+1
-@next_block:
- inx
- cpx lat_hdr+54
- bne @blocks
+ jsr lat_block_index
  ldx #0
  stx lat_path
  stx lat_scroll+1
@@ -482,50 +463,35 @@ lat_sample:
  sta lat_ptr+1
  lda lat_hdr+32
  sta $9000
- lda lat_gy
- and #3
- asl a
- asl a
- sta lat_scratch
- lda lat_gx
- and #3
- ora lat_scratch
- tay
- lda (lat_ptr),y
- sta lat_tile
- tya
- and #7
- tax
- tya
- lsr a
- lsr a
- lsr a
+ jmp lat_mapped_cell
+lat_block_index:
+ lda #GOFER_BANK
+ sta $9000
+ jsr lat_install_sampler
+ lda lat_hdr+33
+ sta lat_ptr
+ lda lat_hdr+34
+ sta lat_ptr+1
+ ldx #0
+@block:
+ lda lat_ptr
+ sta lat_blocks_lo,x
+ lda lat_ptr+1
+ sta lat_blocks_hi,x
  clc
- adc #17
- tay
- lda (lat_ptr),y
- and lat_masks,x
- sta lat_solid
- lda lat_gy
- and #2
- sta lat_scratch
- lda lat_gx
- lsr a
- and #1
- ora lat_scratch
- tax
- ldy #16
- lda (lat_ptr),y
-@shift:
- cpx #0
- beq @ink
- lsr a
- lsr a
- dex
- bne @shift
-@ink:
- and #3
- sta lat_color
+ lda lat_ptr
+ adc #8
+ sta lat_ptr
+ bcc @next
+ inc lat_ptr+1
+@next:
+ inx
+ cpx lat_hdr+54
+ bne @block
+ lda lat_ptr
+ sta lat_row_base
+ lda lat_ptr+1
+ sta lat_row_base+1
  rts
 lat_masks:
  db 1,2,4,8,16,32,64,128

@@ -254,7 +254,8 @@ def arenas(atlas,storage,db):
             table[8:29]=ngrid[top:top+21]
             attrs=np.zeros((16,16),np.uint8);attrs[4:15]=attr[top//2:top//2+11]
             attrs=attrs[::2,::2]+4*attrs[::2,1::2]+16*attrs[1::2,::2]+64*attrs[1::2,1::2]
-            screen=table[8:29].tobytes()+attrs[2:].tobytes()
+            from gofer_art import packed_line
+            screen=b''.join(packed_line(row) for row in table[8:29])+packed_line(attrs[2:].tobytes())
             bank,ptr=storage.add(screen)
             views.append((top,bank,ptr&255,ptr>>8))
         pts=records[b]; head=bytearray(regs)+ink+bytes([len(views),len(pts)])

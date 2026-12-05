@@ -10,6 +10,16 @@ from latis_fields import BOSS, WAVE, CORE
 from latis_art import boss_image, boss_records
 
 
+def field_dictionary(read,ref,count):
+    bank,p=ref
+    headers=read(bank,p,8*count);start=p+8*count;records=[]
+    for i in range(count):
+        h=headers[i*8:i*8+8]
+        names=[h[row]+256*((h[4]>>(2*row))&3) for row in range(4)]
+        records.append(b''.join(read(bank,start+4*n,4) for n in names)+h[5:])
+    return b''.join(records)
+
+
 def verify(rom,labels,decks,bosses,film_names,film_sources):
     size=rom[4]*16384
     if (rom[6]>>4 | (rom[7]&240),size,rom[5]*8192)!=(85,524288,262144):
@@ -33,7 +43,7 @@ def verify(rom,labels,decks,bosses,film_names,film_sources):
         eq((cx,cy),tuple(v-k for v,k in zip(f.first_camera,source['origin'])),('camera',i))
         eq((height,width),source['codes'].shape,('dimensions',i));eq(head[4:20],source['palette'],('palette',i))
         upper=read(*unpack(head,29),width//4*2)
-        dictionary=np.frombuffer(read(*unpack(head,32),19*head[54]),np.uint8).reshape(-1,19)
+        dictionary=np.frombuffer(field_dictionary(read,unpack(head,32),head[54]),np.uint8).reshape(-1,19)
         ids=np.array([list(read(strip_bank,entry[0],height//4)) for entry in struct.iter_unpack('<H',upper)]).T
         block=dictionary[ids]
         def grid(parts,step):return parts.transpose(0,2,1,3).reshape(height//4*step,width//4*step)
@@ -95,7 +105,19 @@ def verify(rom,labels,decks,bosses,film_names,film_sources):
         patterns=np.frombuffer(patterns,np.uint8).reshape(-1,16)
         tops=[]
         for top,sbank,addr in struct.iter_unpack('<BBH',desc[:4*nv]):
-            data=read(sbank,addr,720);tiles=np.frombuffer(data[:672],np.uint8).reshape(21,32)
+            data=bytearray()
+            for width in [32]*21+[48]:
+                line=bytearray()
+                while len(line)<width:
+                    op=read(sbank,addr,1)[0];addr+=1
+                    if not op&127:raise ValueError(('Empty arena packet',b,addr))
+                    if op&128:
+                        n=op&127;line.extend(read(sbank,addr,n));addr+=n
+                    else:
+                        line.extend(read(sbank,addr,1)*op);addr+=1
+                if len(line)!=width:raise ValueError(('Arena row length',b,width))
+                data.extend(line)
+            tiles=np.frombuffer(data[:672],np.uint8).reshape(21,32)
             eq(colors(tiles,regs),patterns[screen[top:top+21]],('boss PPU tiles',b,top))
             bits=np.frombuffer(data[672:],np.uint8).reshape(6,8)
             matrix=np.zeros((12,16),np.uint8)

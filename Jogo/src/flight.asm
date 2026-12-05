@@ -2507,6 +2507,7 @@ unlock_second:
  include "sequel_core.asm"
  include "chapter_menu.asm"
  include "briefing_tables.inc"
+story_free_40:
  pad $e000,$ff
  base $c000
  include "flight_actors.asm"
@@ -2517,6 +2518,7 @@ unlock_second:
  include "hud_layout.asm"
  include "stone_field.asm"
  include "actor_tables.inc"
+story_free_41:
  pad $e000,$ff
  base $c000
  include "forge.asm"
@@ -2536,6 +2538,7 @@ story_free_43:
  include "field_fx.asm"
  include "arena.asm"
  include "field_tables.inc"
+story_free_44:
  pad $e000,$ff
  base $c000
  include "moai_waves.asm"
@@ -2591,6 +2594,7 @@ story_free_57:
  include "planet_objects.asm"
  include "planet_two.asm"
  include "planet.inc"
+story_free_58:
  pad $e000,$ff
  base $c000
  include "planet_scene.asm"
@@ -2608,6 +2612,7 @@ story_free_60:
  base $c000
  include "planet_three.asm"
  include "p3_wave.inc"
+story_free_61:
  pad $e000,$ff
  base $c000
  include "ruins.asm"
@@ -2792,6 +2797,7 @@ cr_program_end:
  include "stronghold.asm"
  include "p7_tables.inc"
 p7_program_end:
+story_free_38:
  pad $e000,$ff
  base $c000
  include "homeworld.asm"
@@ -2805,4 +2811,6 @@ story_free_37:
  base $c000
  include "gofer_tables.inc"
  include "gofer.asm"
+ include "gofer_music.asm"
+story_free_35:
  pad $e000,$ff

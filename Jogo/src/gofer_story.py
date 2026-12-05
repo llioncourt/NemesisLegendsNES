@@ -77,6 +77,18 @@ def ending_sequences():
     return groups
 
 
+def ending_tunes():
+    from extract_nemesis3_msx import BANKS_26
+    scene=source().win(BANKS_26);fixed=source().win((1,2,3))
+    sites=(0x843a,0x873c,0x87f0,0x8972)
+    tunes=[]
+    for pc in sites:
+        addr=scene.word(pc+1)
+        if scene(pc)!=0xcd or fixed(addr)!=0x3e:raise ValueError(('RC-764 film conductor',hex(pc)))
+        tunes.append(fixed(addr+1))
+    return [tunes[0]]*6+[tunes[1]]*3+[tunes[2],fixed(0x57eb),tunes[3]]
+
+
 def caption_cart(atlas,storage,db,additional=()):
     from extract_nemesis3_msx import BANKS_20
     import struct
@@ -108,9 +120,9 @@ def caption_cart(atlas,storage,db,additional=()):
     show=[]
     for which in (0,1):
         packet=bytearray()
-        for call,entries in groups:
+        for (call,entries),tune in zip(groups,ending_tunes(),strict=True):
             for ja,en,ticks in entries:
-                packet.extend(struct.pack('<BBH',ids.index((ja,en)[which]),int(call in (0x87cf,0x8833)),ticks))
+                packet.extend(struct.pack('<BBHB',ids.index((ja,en)[which]),int(call in (0x87cf,0x8833)),ticks,tune))
         show.append(far(bytes(packet)+b'\xff'))
     for i,n in enumerate(('bank','lo','hi')):out+=db('gofer_end_'+n,[r[i] for r in show])
     return out,ids,tuple(struct.unpack('<BH',refs))

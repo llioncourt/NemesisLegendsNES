@@ -31,7 +31,8 @@ def verify(rom, directory, courses):
         walls=np.zeros_like(tiles,bool)
         attributes=np.zeros((12,width//2),np.uint8)
         upper=read(*ptr(h,29),2*(width//4))
-        blocks=read(*ptr(h,32),19*h[54])
+        from latis_audit import field_dictionary
+        blocks=field_dictionary(read,ptr(h,32),h[54])
         for x,(q,) in enumerate(struct.iter_unpack('<H',upper)):
             for y,code in enumerate(read(stripbank,q,height//4)):
                 block=blocks[19*code:19*(code+1)]
@@ -78,7 +79,7 @@ def verify(rom, directory, courses):
     return result
 
 def verify_ending(rom,labels,ids,directory):
-    from gofer_story import caption_rows,ending_sequences
+    from gofer_story import caption_rows,ending_sequences,ending_tunes
     from extract_nemesis3_msx import BANKS_20
     chapter=35
     def read(bank,addr,n):
@@ -94,10 +95,10 @@ def verify_ending(rom,labels,ids,directory):
     for lane in range(2):
         deck=bytes(read(chapter,labels['gofer_end_'+n]+lane,1)[0] for n in ('bank','lo','hi'))
         bank,pos=triple(deck)
-        for pc,group in expected_groups:
+        for (pc,group),wanted_tune in zip(expected_groups,ending_tunes(),strict=True):
             for ja,en,ticks in group:
-                index,hidden,hold=struct.unpack('<BBH',read(bank,pos,4));pos+=4
-                if ids[index]!=(ja,en)[lane] or hold!=ticks or hidden!=int(pc in (0x87cf,0x8833)):
+                index,hidden,hold,tune=struct.unpack('<BBHB',read(bank,pos,5));pos+=5
+                if tune!=wanted_tune or ids[index]!=(ja,en)[lane] or hold!=ticks or hidden!=int(pc in (0x87cf,0x8833)):
                     raise ValueError(('Native ending cue',hex(pc),lane))
                 events+=1
         if read(bank,pos,1)!=bytes([255]):raise ValueError('Unterminated ending playlist')
@@ -120,3 +121,55 @@ def verify_ending(rom,labels,ids,directory):
             pos+=size
     return dict(cards=len(ids),source_tables=len(expected_groups),language_cues=events,
                 distinct_glyphs=len(glyphs),checked_glyph_placements=painted,secret=11)
+
+def verify_score(rom,labels):
+    from gofer_score import conductor,voices
+    data=memoryview(rom)
+    def read(bank,p,n):
+        if not (0<=bank<64 and 0xc000<=p<=0xe000-n):raise ValueError(('RC-764 music PRG window',bank,p,n))
+        off=16+8192*bank+p-0xc000
+        return data[off:off+n]
+    def far(s):return struct.unpack('<BH',s)
+    def expand(ref,count):
+        bank,p=far(ref);out=bytearray()
+        while len(out)<count:
+            flags=read(bank,p,1)[0];p+=1
+            for bit in range(8):
+                if len(out)==count:break
+                if flags&(1<<bit):
+                    distance,n=read(bank,p,2);p+=2
+                    if not 1<=distance<=min(len(out),128) or n<3 or n+len(out)>count:
+                        raise ValueError(('Invalid RC-764 musical phrase',bank,p,n,distance))
+                    for _ in range(n):out.append(out[-distance])
+                else:out.extend(read(bank,p,1));p+=1
+        return out
+    def section(ref):
+        if not any(ref):return b''
+        s=read(*far(ref),9)
+        n,relative=struct.unpack_from('<HB',s)
+        times=expand(s[3:6],n);pitches=expand(s[6:],n)
+        out=bytearray();last=0
+        for t,p in zip(times,pitches):
+            if not t:raise ValueError('Zero RC-764 musical duration')
+            if p!=255:
+                if relative:p=(last+p)&127
+                last=p
+            out.extend((t,p))
+        return bytes(out)
+    tracks=voices();ids=list(read(35,labels['gofer_song_id'],len(tracks)));results=[]
+    if ids!=sorted(tracks):raise ValueError('RC-764 request list')
+    for i,r in enumerate(ids):
+        ptr=bytes(read(35,labels['gofer_song_'+a]+i,1)[0] for a in ('bank','lo','hi'))
+        lanes=read(*far(ptr),48);counts=[];loops=[]
+        for ch,original in enumerate(tracks[r]):
+            pre,loop=original or (b'',b'')
+            first=section(lanes[ch*6:ch*6+3]);repeat=section(lanes[ch*6+3:ch*6+6])
+            if first!=(pre or loop) or repeat!=loop:raise ValueError(('Wrong RC-764 voice or loop',r,ch))
+            counts.append((len(pre)+len(loop))//2);loops.append(sum(loop[::2]))
+        results.append(dict(request=r,events_per_lane=counts,loop_ticks=loops))
+    for stage,rows in enumerate(conductor()):
+        start=read(35,labels['gofer_tune_offset']+stage,1)[0]
+        for j,(request,column) in enumerate(rows,start):
+            keys=[read(35,labels['gofer_tune_'+k]+j,1)[0] for k in ('request','lo','hi')]
+            if (keys[0],keys[1]+256*keys[2])!=(request,column):raise ValueError(('Music cue',stage,j))
+    return results
