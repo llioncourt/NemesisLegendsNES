@@ -1044,6 +1044,11 @@ cin_initial_cells:
 
 
 latis_enter:
+ cmp #1
+ bne @room
+ jsr lat_fresh_state
+ lda #1
+@room:
  clc
  adc #27
  sta room
@@ -1053,3 +1058,110 @@ latis_enter:
 @save:
  jsr save_progress
  jmp latis_resume
+
+; Fifteen bytes extend each campaign journal slot. Store the checksum before
+; the existing save routine commits its marker. Slot offsets remain compatible.
+lat_fresh_state:
+ ldx #14
+ lda #0
+@clear:
+ sta lat_inventory,x
+ dex
+ bpl @clear
+ lda #3
+ sta lat_lives
+ sta lat_lives+1
+ lda speed
+ and #7
+ sta lat_pspeed
+ sta lat_pspeed+1
+ lda weapon
+ sta lat_pweapon
+ sta lat_pweapon+1
+ lda shield
+ sta lat_pshield
+ sta lat_pshield+1
+ lda ticks
+ and #3
+ sta lat_relic_seed
+ rts
+
+lat_record_state:
+ stx lat_journal_slot
+ lda state_sram+3,x
+ eor #$93
+ sta lat_journal_sum
+ txa
+ asl a
+ clc
+ adc lat_journal_slot
+ tax
+ ldy #0
+@first:
+ lda lat_inventory,y
+ sta $6068,x
+ eor lat_journal_sum
+ sta lat_journal_sum
+ iny
+ inx
+ cpy #11
+ bcc @first
+ stx lat_journal_last
+ ldx lat_journal_slot
+@tail:
+ lda lat_inventory,y
+ sta $6028,x
+ eor lat_journal_sum
+ sta lat_journal_sum
+ iny
+ inx
+ cpy #15
+ bcc @tail
+ ldx lat_journal_last
+ lda lat_journal_sum
+ sta $6068,x
+ ldx lat_journal_slot
+ rts
+
+lat_read_state:
+ ldx saved_slot
+ bpl @slot
+ jmp lat_fresh_state
+@slot:
+ stx lat_journal_slot
+ lda state_sram+3,x
+ eor #$93
+ sta lat_journal_sum
+ txa
+ asl a
+ clc
+ adc lat_journal_slot
+ tax
+ ldy #0
+@first:
+ lda $6068,x
+ sta lat_inventory,y
+ eor lat_journal_sum
+ sta lat_journal_sum
+ iny
+ inx
+ cpy #11
+ bcc @first
+ stx lat_journal_last
+ ldx lat_journal_slot
+@tail:
+ lda $6028,x
+ sta lat_inventory,y
+ eor lat_journal_sum
+ sta lat_journal_sum
+ iny
+ inx
+ cpy #15
+ bcc @tail
+ ldx lat_journal_last
+ lda $6068,x
+ cmp lat_journal_sum
+ beq @ok
+ jmp lat_fresh_state
+@ok:
+ rts

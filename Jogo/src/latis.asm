@@ -41,7 +41,7 @@ lat_anim=$6564
 lat_shipx=$6565
 lat_shipy=$6567
 lat_dir=$6569
-lat_lives=$656b
+lat_lives=lat_inventory
 lat_shotx=$6570
 lat_shoty=$6580
 lat_shotlive=$6590
@@ -158,9 +158,6 @@ lat_start:
  stx lat_scroll+1
  lda #31
  sta lat_scroll
- lda #3
- sta lat_lives
- sta lat_lives+1
  lda #64
  sta lat_shipx
  lda #40
@@ -873,6 +870,7 @@ lat_frame:
  jsr lat_camera
 @ship:
  jsr lat_pilots
+ jsr lat_hidden_tick
  jsr lat_projectiles
  jsr lat_actors
 @present:
@@ -966,5 +964,6 @@ lat_pose_parts:
  include "latis_objects.asm"
  include "latis_tables.inc"
  include "latis_film.asm"
+ include "latis_relic.asm"
 lat_program_end:
  pad $c000,$ff

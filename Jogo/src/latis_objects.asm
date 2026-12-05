@@ -10,9 +10,9 @@ lat_anchor=$6870
 lat_fx=$6880
 lat_fy=$6882
 lat_safe=$6884
-lat_pspeed=$6886
-lat_pweapon=$6888
-lat_pshield=$688a
+lat_pspeed=lat_inventory+2
+lat_pweapon=lat_inventory+4
+lat_pshield=lat_inventory+6
 lat_owner=$6890
 lat_motion=$68a0
 lat_pilot=$68a1
@@ -47,8 +47,8 @@ lat_select=$68f0
 lat_fused=$68f1
 lat_fuse_clock=$68f2
 lat_rank=$68f3
-lat_planets=$68f4
-lat_prophecy=$68f5
+lat_planets=lat_inventory+8
+lat_prophecy=lat_inventory+9
 lat_pips=$68f6
 lat_shot_timer=$68f8
 lat_sector_wait=$6900
@@ -93,23 +93,8 @@ lat_init_objects:
  sta lat_fx+1
  sta lat_fy
  sta lat_fy+1
- lda lat_stage
- cmp #1
- bne @load
- lda #0
- sta lat_planets
- sta lat_prophecy
-@load:
- lda speed
- and #7
- sta lat_pspeed
- sta lat_pspeed+1
- lda weapon
- sta lat_pweapon
- sta lat_pweapon+1
- lda shield
- sta lat_pshield
- sta lat_pshield+1
+ sta lat_hidden_item
+ jsr lat_pilot_inventory
  lda #96
  sta lat_safe
  sta lat_safe+1
@@ -457,12 +442,18 @@ lat_draw_pilots:
 @save_pose:
  sta pose
 @body:
+ lda two_players
+ bne @pose
+ ldx player
+@pose:
  lda pose
  jsr lat_ship_pose
 @next:
  ldx lat_pilot
  dex
- bpl @pilot
+ bmi @weapons
+ jmp @pilot
+@weapons:
  ldx #15
 @shots:
  stx lat_cursor

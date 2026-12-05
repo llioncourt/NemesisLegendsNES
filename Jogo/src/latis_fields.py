@@ -260,6 +260,14 @@ def native_tables(decks,tracks,music_base,db):
     inc+=db('lat_sector_offset',[12*i for i in range(7)])
     inc+=db('lat_wave_ports',g.raw(0x71a7,8))
     inc+=db('lat_sector_delay',[0,g(0x7174),24,g(0x736a),g(0x72f8),24,g(0x7312),g(0x72c2)+1,90,g(0x724c),24,g(0x7246)])
+    roots=src.rom
+    if roots[0x187a:0x187d]!=bytes.fromhex('21c558') or src.special(0xa677)!=0x21:
+        raise ValueError("Salamander relic selector")
+    slots=[n for n in range(4)]+[n for n in range(5,10)]
+    pts=[src.special.word(0xa6fa+i*2) for i in range(9)]
+    inc+=db('lat_hidden_seed',roots[0x18c5:0x18e9])
+    inc+=db('lat_hidden_slots',slots)+db('lat_hidden_cross',src.special.raw(0xa70c,9))
+    inc+=db('lat_hidden_lo',[s&255 for s in pts])+db('lat_hidden_hi',[s>>8 for s in pts])
     vectors=[]
     for v in range(16):
         native=(v&1)*8+(v&2)*2+(v&4)//2+(v&8)//8

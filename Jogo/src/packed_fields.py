@@ -1,87 +1,83 @@
-"""Eight-column, independently seekable terrain streams for the 6502 field cache."""
-from functools import lru_cache
+"""Seekable 4×4 field blocks and shared four-tile vertical slices for native flight."""
+import struct
 
 
-def packed_room(i):
-    return i >= 1
+def packed_room(index):
+    return index >= 1
 
 
-def compress(block):
-    out=bytearray()
-    literals=bytearray()
-
-    def flush():
-        while literals:
-            size=min(128,len(literals))
-            out.append(size-1)
-            out.extend(literals[:size])
-            del literals[:size]
-
-    pos=0
-    while pos<len(block):
-        maximum=min(130,len(block)-pos)
-        match=0
-        # The native copy permits overlap, including a distance-one run.
-        lo,hi=3,maximum
-        while lo<=hi:
-            n=(lo+hi)//2
-            found=block.rfind(block[pos:pos+n],max(0,pos-256),pos+n-1)
-            if found>=0:
-                match,source=n,found
-                lo=n+1
-            else:
-                hi=n-1
-        if match:
-            flush()
-            out.extend((125+match,pos-source-1))
-            pos+=match
-        else:
-            literals.append(block[pos])
-            pos+=1
-    flush()
-    return bytes(out)
-
-
-def encode(cols,storage):
-    cols=tuple(cols)+(bytes(32),)*(8-len(cols))
-    if len(cols)!=8 or any(len(c)!=32 for c in cols):raise ValueError("Terrain group size")
-    raw=b''.join(cols)
-    transpose=bytes(v for line in zip(*cols) for v in line)
-    choices=(bytes([0])+raw,bytes([1])+compress(raw),bytes([2])+compress(transpose))
-    return storage.add(min(choices,key=len))
-
-
-def unpack(read,bank,ptr):
-    mode=read(bank,ptr,1)[0]
-    ptr+=1
-    if mode==0:return read(bank,ptr,256)
-    if mode not in (1,2):raise ValueError(("Invalid terrain stream",mode))
-    out=bytearray()
-    while len(out)<256:
-        ctrl=read(bank,ptr,1)[0]
-        ptr+=1
-        if ctrl<128:
-            out.extend(read(bank,ptr,ctrl+1))
-            ptr+=ctrl+1
-        else:
-            distance=read(bank,ptr,1)[0]+1
-            ptr+=1
-            if distance>len(out):raise ValueError(("Terrain back-reference",distance,len(out)))
-            for _ in range(ctrl-125):out.append(out[-distance])
-    if len(out)!=256:raise ValueError("Terrain group overflow")
-    return bytes(out) if mode==1 else bytes(out[row*8+column] for column in range(8) for row in range(32))
-
-
-@lru_cache(2048)
-def read_group(read,bank,ptr):
-    return unpack(read,bank,ptr)
+def encode(columns, storage):
+    # All pointers in a field live in a single 8 KiB VRC7 window. The CPU
+    # fetches six block numbers and six vertical slices to rebuild one column.
+    slices, blocks, strips = {}, {}, {}
+    sequence = []
+    for x in range(0, len(columns), 4):
+        group = columns[x:x+4]
+        if any(len(c) != 32 or c[25:31] != group[0][25:31] for c in group):
+            raise ValueError(("Field attributes are not aligned on a PPU block", x))
+        strip = []
+        for band in range(6):
+            y = 4 * band
+            members = []
+            for i in range(4):
+                c = group[i] if i < len(group) else bytes(32)
+                tiles = c[y:min(y+4,22)].ljust(4,b'\x00')
+                wall = int.from_bytes(c[22:25],"little") >> y & 15
+                key = tiles + bytes([wall])
+                members.append(slices.setdefault(key, len(slices)))
+            block = (*members,group[0][25+band])
+            strip.append(blocks.setdefault(block,len(blocks)))
+        sequence.append(strips.setdefault(tuple(strip),len(strips)))
+    if len(blocks)>256 or len(sequence)>256:
+        raise ValueError("Field requires another directly addressable block sheet")
+    # Directory words address the low/high group pointer tables, the four
+    # horizontal lanes of slice pointers, the attribute table, and overlays.
+    data = bytearray(24)
+    patches = []
+    def put(payload):
+        pos = len(data)
+        data.extend(payload)
+        return pos
+    def words(offsets, plane):
+        pos = put(bytes(len(offsets)))
+        patches.extend((pos+i,off,plane) for i,off in enumerate(offsets))
+        return pos
+    vertical = put(b''.join(slices))
+    stripe = put(b''.join(bytes(s) for s in strips))
+    pointers = [stripe+6*n for n in sequence]
+    dirs = [words(pointers,k) for k in range(2)]
+    for lane in range(4):
+        operands = [vertical+5*b[lane] for b in blocks]
+        dirs.extend(words(operands,k) for k in range(2))
+    dirs.append(put(bytes(b[-1] for b in blocks)))
+    extra = bytes(c[31] for c in columns)
+    dirs.append(put(extra) if any(extra) else None)
+    bank, base = storage.add(bytes(len(data)))
+    for pos, offset, plane in patches:
+        data[pos] = (base+offset) >> (8*plane) & 255
+    struct.pack_into('<12H',data,0,*(base+p if p is not None else 0 for p in dirs))
+    storage.write(bank,base,data)
+    return bank,base
 
 
 def cartridge_column(read,bank,addr,x):
-    if bank<128:
-        index,b=read(bank,addr+2*x,2)
+    if bank < 128:
+        index,b = read(bank,addr+2*x,2)
         return read(b,0xc000+index*32,32)
-    b,lo,hi=read(bank&127,addr+3*(x//8),3)
-    decoded=read_group(read,b,lo+256*hi)
-    start=(x%8)*32
-    return decoded[start:start+32]
+    bank &= 127
+    dirs = struct.unpack('<12H',read(bank,addr,24))
+    def address(low,high,index):
+        return read(bank,low+index,1)[0] | (read(bank,high+index,1)[0]<<8)
+    strip = address(*dirs[:2],x//4)
+    lane = 2+2*(x&3)
+    output = bytearray(32)
+    wall = 0
+    for band,b in enumerate(read(bank,strip,6)):
+        v = address(*dirs[lane:lane+2],b)
+        tiles = read(bank,v,5)
+        output[4*band:4*band+4] = tiles[:4]
+        wall |= tiles[4] << (4*band)
+        output[25+band] = read(bank,dirs[10]+b,1)[0]
+    output[22:25] = wall.to_bytes(3,'little')
+    output[31] = read(bank,dirs[11]+x,1)[0] if dirs[11] else 0
+    return bytes(output)

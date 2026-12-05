@@ -14,6 +14,16 @@ latis_switch:
  stx $8010
  rts
 
+lat_extra_slot:
+ lda room
+ cmp #28
+ bcc @done
+ lda #FLOW_BANK
+ sta $9000
+ jmp lat_record_state
+@done:
+ rts
+
 cin_read:
  sta $9000
  ldy #0

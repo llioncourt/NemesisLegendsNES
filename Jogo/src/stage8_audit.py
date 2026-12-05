@@ -240,6 +240,22 @@ def verify_eighth(n8,labels,end):
     uses(bank,'s8_fort_column','fort_guns',op(0x20,'eighth_alloc'),bytes([0xa9,22]))
     uses(4,'transition','draw_all',op(0x4c,'flow_begin'))
     uses(3,'flow_mount','flow_erase_vblank',op(0x4c,'start_ending'))
+    origin=16+n8[4]*16384
+    def window(page):
+        return n8[origin+page*1024:origin+(page+3)*1024]
+    plain=window(val(3,'room_chr',7))
+    ids={0}
+    for i in range(len(panels)):
+        ids.update(read(bank,ptr(bank,'fort',i),val(bank,'fort_width',i)*val(bank,'fort_height',i)))
+    for pose,mask in enumerate((254,252,248,240,224,192,128,0)):
+        sheet=window(val(3,'dissolve_chr',8+pose))
+        names=ids.copy()
+        for x in range(stop-33+4*pose,stop+3):names.update(columns[x][:22])
+        for tile in names:
+            for line in range(16):
+                k=16*tile+line
+                rot=(3*line)%8
+                eq(sheet[k],plain[k]&((mask>>rot)|(mask<<(8-rot)))&255,'stage eight visible dissolve')
     return {'rom_msx':msx['sha256'],'rom_gradius_ii':gii['sha256'],'map_columns':width,'map_cells':width*22,
             'map_tiles':len(used),'sector_masks':list(sector),'mounts':len(events)-len(hatches),'hatches':len(hatches),
             'stone_markers':rocks,'stone_groups_before_fortress':sum(c<entry for c in rocks),

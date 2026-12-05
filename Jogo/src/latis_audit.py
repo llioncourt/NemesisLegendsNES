@@ -58,6 +58,30 @@ def verify(rom,labels,decks,bosses,film_names,film_sources):
                            populated_msx_cells=len(f.cells),sector_bytes=count[0],ground_spawns=count[1],
                            main_placements=count[2],detour_placements=count[3],path=list(f.route),
                            pattern_sha256=hashlib.sha256(expected.tobytes()).hexdigest()))
+    from latis_fields import source as rc758
+    original=rc758()
+    seeds=local('lat_hidden_seed',0,36)
+    eq(seeds,original.rom[0x18c5:0x18e9],'four item distributions')
+    slots=local('lat_hidden_slots',0,9)
+    positions=[(lo+256*hi,y) for lo,hi,y in zip(local('lat_hidden_lo',0,9),
+               local('lat_hidden_hi',0,9),local('lat_hidden_cross',0,9))]
+    eq(positions,[(original.special.word(0xa6fa+2*j),original.special(0xa70c+j)) for j in range(9)],'relic sites')
+    crystals=[]
+    for i in range(4):
+        distribution=seeds[9*i:9*i+9]
+        eq(distribution.count(1),1,'single Crystal Breeze')
+        slot=distribution.index(1)
+        site=slots.index(slot)
+        crystals.append(dict(seed=i,stage=3 if site<4 else 5,scroll=positions[site][0],cross=positions[site][1]))
+    store=read(46,labels['lat_record_state'],labels['lat_read_state']-labels['lat_record_state'])
+    restore=read(46,labels['lat_read_state'],90)
+    for part in (0x6068,0x6028):
+        addr=struct.pack('<H',part)
+        if b'\x9d'+addr not in store or b'\xbd'+addr not in restore:raise ValueError('Two-part campaign save')
+    for code in (store,restore):
+        if bytes.fromhex('4993') not in code or bytes.fromhex('c00f') not in code:raise ValueError('Save checksum length')
+    journal=[{0x6068+3*x+j for j in range(12)}|{0x6028+x+j for j in range(4)} for x in (0,4)]
+    if journal[0]&journal[1] or len(journal[0]|journal[1])!=32:raise ValueError('Journal slots overlap')
     records=boss_records();encounters=[]
     for spec in bosses:
         b=spec['id'];stage=spec['stage'];bank,p=ptr('lat_arena',b-1)
@@ -106,4 +130,4 @@ def verify(rom,labels,decks,bosses,film_names,film_sources):
         for q in range(4):expanded[q//2::2,q%2::2]=(quadrants>>(2*q))&3
         eq(expanded[1:13],attrs,('film attributes',name))
         pictures.append(name)
-    return dict(fields=fields,encounters=encounters,film=pictures,validation='Static readback of mapper 85 image')
+    return dict(fields=fields,encounters=encounters,film=pictures,crystal_breeze=crystals,validation='Static readback of mapper 85 image')

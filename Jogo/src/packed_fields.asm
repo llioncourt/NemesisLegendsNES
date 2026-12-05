@@ -1,77 +1,41 @@
-; Two decompressed eight-column groups. The same volatile 1 KiB is borrowed
-; by the Forge menu, which clears packed_valid before returning to flight.
+; A field fits in one mapper window. Six directly addressed blocks rebuild a
+; column in WRAM. Cache tags include both bytes of the world position.
 packed_run=$6a00
-packed_valid=$6ae0
-packed_tag=$6ae1
-packed_high=$6ae3
-packed_mode=$6ae5
-packed_slot=$6ae7
-packed_page=$6ae8
-packed_count=$6ae9
-packed_input=$6aea
-packed_src=$6aeb
-packed_group=$6aec
-packed_ghi=$6aed
-packed_header=$6a90
-packed_cache=$6b00
+packed_header=$6b00
+packed_valid=$6b18
+packed_room_tag=$6b19
+packed_tag=$6b20
+packed_high=$6b30
+packed_band=$6b40
+packed_nibbles=$6b41
+packed_out_row=$6b47
+packed_mapped=$6b48
 
 packed_column:
  lda packed_valid
- bne @lookup
- ldx #packed_decoder_end-packed_decoder-1
+ beq @install
+ lda room
+ cmp packed_room_tag
+ beq @lookup
 @install:
+ ldx #0
+@copy:
  lda packed_decoder,x
  sta packed_run,x
- dex
- bpl @install
+ inx
+ cpx #packed_decoder_end-packed_decoder
+ bne @copy
+ ldx #15
  lda #255
- sta packed_high
- sta packed_high+1
- lda #1
- sta packed_valid
-@lookup:
- lda world_hi
- sta packed_ghi
- lda world
- lsr packed_ghi
- ror a
- lsr packed_ghi
- ror a
- lsr packed_ghi
- ror a
- sta packed_group
- and #1
- tax
- stx packed_slot
- lda packed_group
- cmp packed_tag,x
- bne @fill
- lda packed_ghi
- cmp packed_high,x
- beq @select
-@fill:
- lda packed_group
- sta packed_tag,x
- asl a
- sta seq_ptr
- lda packed_ghi
+@invalidate:
  sta packed_high,x
- rol a
- sta seq_ptr+1
- lda seq_ptr
- clc
- adc packed_group
- sta seq_ptr
- lda seq_ptr+1
- adc packed_ghi
- sta seq_ptr+1
+ dex
+ bpl @invalidate
  ldx room
- lda seq_ptr
- clc
- adc room_sequence_lo,x
+ stx packed_room_tag
+ lda room_sequence_lo,x
  sta seq_ptr
- lda seq_ptr+1
- adc room_sequence_hi,x
+ lda room_sequence_hi,x
  sta seq_ptr+1
  lda #<packed_header
  sta record_ptr
@@ -79,129 +43,156 @@ packed_column:
  sta record_ptr+1
  lda sequence_bank
  and #127
- ldy #2
+ sta packed_mapped
+ ldy #23
  jsr packed_pull
- lda packed_header+1
- sta seq_ptr
- lda packed_header+2
- sta seq_ptr+1
- ldx packed_slot
- txa
- clc
- adc #$68
- sta packed_run+packed_literal-packed_decoder+2
- sta packed_run+packed_prior-packed_decoder+2
- sta packed_run+packed_match-packed_decoder+2
- sta packed_run+packed_raw-packed_decoder+2
- jsr packed_run
-@select:
- ldx packed_slot
- txa
- clc
- adc #$68
- sta seq_ptr+1
+ ldx #1
+@operands:
+ lda packed_header,x
+ sta packed_run+packed_dirlo-packed_decoder+1,x
+ lda packed_header+2,x
+ sta packed_run+packed_dirhi-packed_decoder+1,x
+ lda packed_header+20,x
+ sta packed_run+packed_attr-packed_decoder+1,x
+ dex
+ bpl @operands
+ lda #1
+ sta packed_valid
+@lookup:
  lda world
- and #7
- sta packed_group
+ and #15
+ tax
  asl a
  asl a
  asl a
  asl a
  asl a
  sta record_ptr
- lda packed_mode,x
- cmp #2
- beq @transpose
- lda seq_ptr+1
+ lda #$68
+ adc #0
  sta record_ptr+1
+ lda world
+ cmp packed_tag,x
+ bne @fill
+ lda world_hi
+ cmp packed_high,x
+ bne @fill
  clc
  rts
-@transpose:
- lda #0
+@fill:
+ lda world
+ sta packed_tag,x
+ lda world_hi
+ sta packed_high,x
+ lda world
+ and #3
+ asl a
+ asl a
+ tax
+ lda packed_header+4,x
+ sta packed_run+packed_vlo-packed_decoder+1
+ lda packed_header+5,x
+ sta packed_run+packed_vlo-packed_decoder+2
+ lda packed_header+6,x
+ sta packed_run+packed_vhi-packed_decoder+1
+ lda packed_header+7,x
+ sta packed_run+packed_vhi-packed_decoder+2
+ lda packed_header+22
  sta seq_ptr
- lda #>packed_cache
- sta record_ptr+1
- ldx record_ptr
- ldy packed_group
-@row:
+ lda packed_header+23
+ beq @overlay
+ clc
+ adc world_hi
+@overlay:
+ sta seq_ptr+1
+ lda packed_mapped
+ jmp packed_run
+
+packed_decoder:
+ sta $9000
+ lda #0
+ ldx seq_ptr+1
+ beq @extra
+ ldy world
  lda (seq_ptr),y
- sta packed_cache,x
- inx
+@extra:
+ ldy #31
+ sta (record_ptr),y
+ lda world_hi
+ lsr a
+ lda world
+ ror a
+ sta packed_out_row
+ lda world_hi
+ lsr a
+ lsr a
+ ror packed_out_row
+ ldy packed_out_row
+packed_dirlo:
+ lda $ffff,y
+ sta packed_run+packed_strip-packed_decoder+1
+packed_dirhi:
+ lda $ffff,y
+ sta packed_run+packed_strip-packed_decoder+2
+ ldy #0
+ sty packed_band
+ sty packed_out_row
+packed_each_band:
+ ldy packed_band
+packed_strip:
+ lda $ffff,y
+ tax
  tya
  clc
- adc #8
+ adc #25
  tay
- bcc @row
- clc
- rts
-
-; Position-independent native code while the mapper exposes the selected
-; compressed stream at $C000. The four absolute operands select the cache.
-packed_decoder:
- lda packed_header
- sta $9000
- ldy #0
+packed_attr:
+ lda $ffff,x
+ sta (record_ptr),y
+packed_vlo:
+ lda $ffff,x
+ sta seq_ptr
+packed_vhi:
+ lda $ffff,x
+ sta seq_ptr+1
+ ldy #4
  lda (seq_ptr),y
- sta packed_mode,x
- inc seq_ptr
- bne packed_lz_source
- inc seq_ptr+1
-packed_lz_source:
+ ldx packed_band
+ sta packed_nibbles,x
+ ; The input slice always has four names, including the two implicit rows
+ ; of the final block. The collision bytes overwrite those two output cells.
  ldx #0
- cmp #0
- bne packed_lz_command
-packed_lz_raw_loop:
- lda (seq_ptr),y
-packed_raw:
- sta $6800,x
- iny
- inx
- bne packed_lz_raw_loop
- beq packed_lz_done
-packed_lz_command:
- lda (seq_ptr),y
- iny
- cmp #128
- bcs packed_lz_backref
- sta packed_count
-packed_lz_literal_loop:
- lda (seq_ptr),y
-packed_literal:
- sta $6800,x
- iny
- inx
- dec packed_count
- bpl packed_lz_literal_loop
- cpx #0
- bne packed_lz_command
- beq packed_lz_done
-packed_lz_backref:
- sec
- sbc #125
- sta packed_count
+packed_tiles:
  txa
- sec
- sbc (seq_ptr),y
- sec
- sbc #1
- sta packed_src
- iny
- sty packed_input
- ldy packed_src
-packed_lz_match_loop:
-packed_prior:
- lda $6800,y
-packed_match:
- sta $6800,x
+ tay
+ lda (seq_ptr),y
+ ldy packed_out_row
+ sta (record_ptr),y
+ inc packed_out_row
+ inx
+ cpx #4
+ bne packed_tiles
+ inc packed_band
+ lda packed_band
+ cmp #6
+ bcc packed_each_band
+ ldx #0
+ ldy #22
+packed_walls:
+ lda packed_nibbles+1,x
+ asl a
+ asl a
+ asl a
+ asl a
+ ora packed_nibbles,x
+ sta (record_ptr),y
  iny
  inx
- dec packed_count
- bne packed_lz_match_loop
- ldy packed_input
- cpx #0
- bne packed_lz_command
-packed_lz_done:
+ inx
+ cpx #6
+ bne packed_walls
  lda #P2_BOSS_BANK
  sta $9000
+ clc
  rts
 packed_decoder_end:

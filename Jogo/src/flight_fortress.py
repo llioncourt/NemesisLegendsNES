@@ -6,14 +6,15 @@ from PIL import Image
 from assets import RGB, packed_tile
 
 
-def dissolve_pages(raw, chrrom, rooms):
+def dissolve_pages(raw, chrrom, rooms, stops):
     # The MSX rotates its pattern mask three bits per byte, and shifts FE
     # by one bit on each completed pass. Apply the same mask to both NES planes.
     if raw[0x670c:0x670e] != bytes([0x36,0xfe]):
         raise ValueError("MSX dissolve mask")
     pages=[]
     stored={}
-    for room in rooms:
+    live={}
+    for room,stop in zip(rooms,stops):
         original=room["chr"]
         mask=0xfe
         for step in range(8):
@@ -25,9 +26,25 @@ def dissolve_pages(raw, chrrom, rooms):
             if frame not in stored:
                 stored[frame]=len(chrrom)//1024
                 chrrom.extend(frame)
-            pages.append(stored[frame])
+            page=stored[frame]
+            pages.append(page)
+            # Shooting stops the camera at the terminal event. Warp consumes
+            # 32 more horizontal pixels per mask. Each new column is blank.
+            # Keep the two neighboring columns for fine scroll and NMI latency.
+            left=max(0,stop-31+step*4-2)
+            names={t for column in room['columns'][left:stop+3] for t in column[:22]}
+            names.update(room['dissolve_actor_names'])
+            names.update((0,190,191))
+            for t in names:
+                if t<192:live.setdefault(page+t//64,set()).add(t%64)
             mask=(mask<<1)&255
-    return pages
+    spares=[]
+    for page in sorted({p+d for p in pages for d in range(3)}):
+        for tile in sorted(set(range(1,64))-live.get(page,set())):
+            pos=page*1024+tile*16
+            chrrom[pos:pos+16]=bytes(16)
+            spares.append((page,tile,tile+1))
+    return pages,spares
 
 
 def fortress_gun(raw, room):
@@ -62,6 +79,7 @@ def fortress_gun(raw, room):
                 used+=1
             ids.append(which)
     room["chr"]=bytes(patterns)
+    room["dissolve_actor_names"]=set(ids)
     ppu=0x2000+((world//32)&1)*0x400+(row+4)*32+world%32
     speed=struct.unpack_from("<16H",raw,0x47af)
     velocity=tuple(speed)+tuple((-v)&65535 for v in speed)

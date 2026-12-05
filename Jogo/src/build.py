@@ -17,7 +17,7 @@ from stone_field import compile_stones
 from moai_waves import compile_moai_waves
 from stage4 import compile_stage4, descriptors
 from planet_one import compile_planet
-from packed_fields import packed_room, encode as pack_field_chunk, cartridge_column
+from packed_fields import packed_room, encode as pack_field, cartridge_column
 from planet_six import compile_crystals, verify_crystals
 from homebound_audit import verify_homebound, verify_return_five
 from planet_seven import compile_seven, verify_seven
@@ -84,7 +84,7 @@ class BankData:
         # Once the 35 data windows are occupied, use the explicitly reserved
         # tails of switchable modules. The assembler checks each boundary.
         self.tails = {bank:(start,bytearray()) for bank,start in
-                      ((37,0xca00),(42,0xd900),(45,0xd480),(59,0xda00),(46,0xdb00),(47,0xd900),(48,0xce00),
+                      ((37,0xca00),(42,0xd900),(45,0xd480),(59,0xda00),(46,0xdd00),(47,0xd900),(48,0xce00),
                        (49,0xce00),(50,0xce00),(51,0xce00),(52,0xd900),
                        (53,0xd800),(54,0xd600),(55,0xdd80),(56,0xdff0),
                        (57,0xd680),(60,0xd600))}
@@ -142,16 +142,11 @@ def compile_rooms(rooms, chrrom, data):
         data.add(records[pos:pos+BANK])
     tile_sets = {}
     sequences = {}
-    bonus=None;chunks={};packed_dirs={};tails={}
+    bonus=None;packed_dirs={};tails={}
     for i,room in enumerate(rooms):
         if packed_room(i):
-            entries=bytearray()
-            for x in range(0,room["width"],8):
-                key=tuple(room["columns"][x:x+8])
-                if key not in chunks:chunks[key]=pack_field_chunk(key,data)
-                entries+=struct.pack("<BH",*chunks[key])
-            key=bytes(entries)
-            if key not in packed_dirs:packed_dirs[key]=data.add(key)
+            key=tuple(room["columns"])
+            if key not in packed_dirs:packed_dirs[key]=pack_field(key,data)
             bank,address=packed_dirs[key];bank|=128
         else:
             indices=[columns[c] for c in room["columns"]]
@@ -472,7 +467,9 @@ def main():
     inc+=core_pages+p2_pages
     eighth_tables+=fortress
     inc+=db('return_exit',[27,27,12,12,14,14,14,16,16,19,19,21,21,21,23,255])
-    inc+=db("dissolve_chr",dissolve_pages(raw,chrrom,rooms[6:8]))
+    last_distances=[routes['end_lo'][6]+256*routes['end_hi'][6],256+fortress_meta['fort_stop'][0]]
+    dissolve,dissolve_spares=dissolve_pages(raw,chrrom,rooms[6:8],last_distances)
+    inc+=db("dissolve_chr",dissolve)
     inc+=db("dissolve_hud",[rooms[6]["hud_page"]])
     ending,ending_flight,ending_meta=ending_art(chrrom,db)
     inc+=ending
@@ -618,6 +615,7 @@ def main():
             spares.append((end_bg+n//64,n%64,n%64+1))
     p4_boss_data,p4_boss_report=factory_boss_art(chrrom,spares,rooms[19],db,rooms[21])
     spares.extend(extras)
+    spares.extend(dissolve_spares)
     for p,canonical in shared.items():
         if chrrom[p*1024:(p+1)*1024]!=chrrom[canonical*1024:(canonical+1)*1024]:
             raise ValueError(("Different hardware sprite windows",p,canonical))
@@ -711,7 +709,7 @@ def main():
         (temp/"forge_tables.inc").write_text(menu_table,encoding="ascii")
         (temp/"actor_tables.inc").write_text(actor_tables,encoding="ascii")
         (temp/"briefing_tables.inc").write_text(brief_tables,encoding="ascii")
-        for name in ("latis.asm","latis_film.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
+        for name in ("latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
             shutil.copyfile(GAME/"src"/name,temp/name)
         modules=assemble("flight.asm","flight.bin",temp)
         bridge=assemble("start.asm","start.bin",temp)

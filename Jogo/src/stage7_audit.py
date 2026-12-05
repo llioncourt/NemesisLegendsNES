@@ -227,10 +227,13 @@ def verify_seventh(n8,L,end):
             if not np.array_equal(expect,actual):raise ValueError(('Cannon tiles',t))
     for p,mask in enumerate((254,252,248,240,224,192,128,0)):
         scene=sheet(value(3,'dissolve_chr',p))
-        for k in range(190*16):
-            n=3*(k%8)%8
-            if scene[k]!=(background[k]&((mask>>n)|(mask<<(8-n)))&255):
-                raise ValueError(('Fortress dissolve',p,k))
+        names={0,*read(3,'gun_tiles',6)}
+        for x in range(stop-31+p*4-2,stop+3):names.update(source_columns[x][:22])
+        for tile in names:
+            for k in range(16*tile,16*(tile+1)):
+                n=3*(k%8)%8
+                if scene[k]!=(background[k]&((mask>>n)|(mask<<(8-n)))&255):
+                    raise ValueError(('Fortress visible dissolve',p,k))
     equal(sheet(value(3,'dissolve_hud'))[:1024],background[3072:],'HUD throughout dissolve')
     # Verify actual call sites and native bounds on all three field entrances.
     equal(value(3,'exit_normal',5),6,'arrival from sixth stage')

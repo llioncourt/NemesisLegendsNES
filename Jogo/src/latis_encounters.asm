@@ -29,7 +29,7 @@ lat_fuse_count=$699e
 lat_wave_tick=$699f
 lat_ai_wait=$69a0
 lat_boss_clock=$69b0
-lat_level_flags=$69b1
+lat_level_flags=lat_inventory+10
 lat_cue=$69b2
 lat_prize_timer=$69b3
 

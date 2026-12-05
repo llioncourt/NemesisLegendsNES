@@ -2449,7 +2449,7 @@ cin_store_slot:
  sta state_sram+$21,x
  lda cin_award
  sta state_sram+$22,x
- rts
+ jmp lat_extra_slot
 
 combat_draw:
  lda #2
