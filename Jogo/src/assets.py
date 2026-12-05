@@ -194,7 +194,7 @@ def fleet_sources():
     return {"chapters":["Nemesis","Nemesis 2","Salamander","Nemesis 3"],
             "player_1":"Vic Viper","player_2":"Lord British","individual_art":original["id"],
             "individual_sha256":original["sha256"],"combined_ship":{"chapter":"Salamander",
-            "status":"referencia MSX para criar a arte de NES na fase de fusão",
+            "status":"22 poses catalogadas no MSX; 3 poses de voo por orientação reconstruídas no NES",
             "source_sha256":fusion["sha256"],"poses":references}}
 
 

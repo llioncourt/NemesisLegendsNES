@@ -78,7 +78,7 @@ def db(name, values):
                                    for i in range(0,len(data),24))
 
 
-GOFER_AUX_START = 0xd720
+GOFER_AUX_START = 0xd680
 
 
 def data_capacity(index):
@@ -694,6 +694,8 @@ def main():
     gofer_captions,gofer_caption_ids,gofer_caption_dir=caption_cart(atlas,data,db,extra_captions(),gofer_fonts)
     gofer_directory=data.add(b''.join(f['address'] for f in gofer))
     gofer_tables=f"GOFER_BANK = 35\nGOFER_AUX_BANK = 34\nGOFER_AUX_START = {GOFER_AUX_START}\nGOFER_DIR_BANK = {gofer_directory[0]}\nGOFER_DIR = {gofer_directory[1]}\n"
+    from gofer_stars import star_tables
+    gofer_star_code=star_tables(atlas,palettes[0],db)
     from gofer_art import battle_program,native_actor_tables
     gofer_guards,gofer_guard_proof,gofer_final_tables=battle_program(atlas,data,db,gofer[10])
     from gofer_score import compile_score,compile_epilogue_sound
@@ -702,7 +704,7 @@ def main():
     gofer_pictures,gofer_opening_proof=opening_pictures(atlas,data)
     from gofer_epilogue import epilogue_cart,flyby_tables
     from gofer_art import shot_contacts
-    gofer_final_tables+=flyby_tables(db)+shot_contacts(db)
+    gofer_final_tables+=flyby_tables(db)+shot_contacts(db)+gofer_star_code
     ending_first=len(film_names)+len(gofer_opening_proof)
     closing,ending_cues,ending_artwork,ending_order=epilogue_cart(atlas,data,db,gofer_caption_ids,ending_first)
     gofer_tables+=ending_cues

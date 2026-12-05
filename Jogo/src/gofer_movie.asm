@@ -1,5 +1,5 @@
-; Both interrupts are disabled while the V5 sample bank is at $8000.
-; $A000 keeps the video kernel. $C000 reads any frame, slab or glyph map.
+; The picture writer runs with interrupts disabled. During star motion, the
+; movie NMI and raster IRQ stay mapped at $A000 while $C000 holds RC-764 data.
 late_movie:
  lda #$82
  sta $e000
@@ -185,4 +185,201 @@ late_movie_ink:
  sta $2007
  dex
  bne @ink
+ lda gofer_on
+ beq @done
+ lda gofer_cut_id
+ bne @done
+ ldx #4
+ ldy #4
+ lda gofer_fly_active
+ cmp #2
+ bcc @restore
+ ldy #9
+@restore:
+ lda #$3f
+ sta $2006
+ lda gofer_star_ink_slots,x
+ sta $2006
+ lda gofer_star_inks,y
+ sta $2007
+ dey
+ dex
+ bpl @restore
+@done:
+ rts
+gofer_star_ink_slots:
+ db $11,$15,$19,$1d,$13
+gofer_star_inks:
+ db GOFER_PILOT_INK_0,GOFER_PILOT_INK_1,GOFER_PILOT_INK_2,GOFER_PILOT_INK_3,GOFER_PILOT_INK_4
+ db GOFER_TUNNEL_INK_0,GOFER_TUNNEL_INK_1,GOFER_TUNNEL_INK_2,GOFER_TUNNEL_INK_3,GOFER_TUNNEL_INK_4
+
+; RC-764 p28:BC08 and BC12. Slots 0..23 carry visible stars. Slots 24..48
+; stay hidden at Y=$FF. Their other three bytes hold the two fractions, the
+; speed-table index and the counters, preserving flight RAM on Theater exit.
+; Attribute bit 5 puts the stars behind the planet.
+gofer_star_ram=$0261
+gofer_star_seed=$02c1
+gofer_star_delay=$02c2
+gofer_star_size=$02c3
+gofer_stars_tick:
+ ldx #0
+@move:
+ lda $0200,x
+ cmp #255
+ beq @next
+ ldy gofer_star_ram+2,x
+ lda gofer_fly_active
+ cmp #3
+ beq @in
+ clc
+ lda gofer_star_ram,x
+ adc gofer_star_dx,y
+ sta gofer_star_ram,x
+ lda $0203,x
+ adc gofer_star_dxhi,y
+ sta $0203,x
+ sec
+ sbc #8
+ cmp #240
+ bcs @remove
+ clc
+ lda gofer_star_ram+1,x
+ adc gofer_star_dy,y
+ sta gofer_star_ram+1,x
+ lda $0200,x
+ adc gofer_star_dyhi,y
+ sta $0200,x
+ sec
+ sbc #16
+ cmp #192
+ bcc @size
+ bcs @remove
+@in:
+ sec
+ lda gofer_star_ram,x
+ sbc gofer_star_dx,y
+ sta gofer_star_ram,x
+ lda $0203,x
+ sbc gofer_star_dxhi,y
+ sta $0203,x
+ sec
+ sbc #120
+ cmp #16
+ bcc @remove
+ sec
+ lda gofer_star_ram+1,x
+ sbc gofer_star_dy,y
+ sta gofer_star_ram+1,x
+ lda $0200,x
+ sbc gofer_star_dyhi,y
+ sta $0200,x
+ sec
+ sbc #104
+ cmp #16
+ bcc @remove
+@size:
+ jsr gofer_star_shape
+ jmp @next
+@remove:
+ lda #255
+ sta $0200,x
+@next:
+ inx
+ inx
+ inx
+ inx
+ cpx #96
+ bcs @emit
+ jmp @move
+@emit:
+ dec gofer_star_delay
+ bne @done
+ ldx #0
+@slot:
+ lda $0200,x
+ cmp #255
+ beq @found
+ inx
+ inx
+ inx
+ inx
+ cpx #96
+ bcc @slot
+ inc gofer_star_delay
+ bne @done
+@found:
+ lda #3
+ sta gofer_star_delay
+ lda gofer_star_seed
+ clc
+ adc #1
+ and #15
+ sta gofer_star_seed
+ tay
+ sta gofer_star_ram+2,x
+ lda #0
+ sta gofer_star_ram,x
+ sta gofer_star_ram+1,x
+ lda gofer_fly_active
+ cmp #3
+ beq @edge
+ lda #GOFER_STAR_X
+ sta $0203,x
+ lda #GOFER_STAR_Y+16
+ bne @place
+@edge:
+ lda gofer_star_sx,y
+ sta $0203,x
+ lda gofer_star_sy,y
+ clc
+ adc #16
+@place:
+ sta $0200,x
+ jsr gofer_star_shape
+@done:
+ lda #1
+ sta gofer_oam_ready
+ rts
+
+gofer_star_shape:
+ ldy #2
+ lda $0200,x
+ sec
+ sbc #56                       ; original Y bounds shifted by the 16-line border
+ cmp #112
+ bcs @paint
+ lda $0203,x
+ sec
+ sbc #48
+ cmp #160
+ bcs @paint
+ dey
+ lda $0200,x
+ sec
+ sbc #88
+ cmp #48
+ bcs @paint
+ lda $0203,x
+ sec
+ sbc #80
+ cmp #96
+ bcs @paint
+ dey
+@paint:
+ sty gofer_star_size
+ ldy gofer_star_ram+2,x
+ lda gofer_star_color,y
+ cmp #4
+ bcc @ink
+ lda gofer_star_size
+ clc
+ adc #3
+ sta gofer_star_size
+ lda #0
+@ink:
+ ora #$20
+ sta $0202,x
+ ldy gofer_star_size
+ lda gofer_star_tiles,y
+ sta $0201,x
  rts

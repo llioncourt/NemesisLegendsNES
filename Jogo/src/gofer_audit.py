@@ -486,7 +486,7 @@ def verify_epilogue_screens(rom,read,root,first,proof,order,ids):
         return out
     bank,pc=root
     hardware=np.frombuffer(rom[16+16384*rom[4]:],np.uint8).reshape(256,64,16)
-    images={p['name']:p for p in proof};seen={};slots={}
+    images={p['name']:p for p in proof};seen={};slots={};cockpits={}
     for i,(key,cap) in enumerate(order):
         rec=read(bank,pc+6*(first+i),6)
         blob,addr=far(rec[:3])
@@ -496,7 +496,8 @@ def verify_epilogue_screens(rom,read,root,first,proof,order,ids):
         if cap is not None and any(not 18<=p//32<=20 for p,_ in caption_rows(cap)):
             raise ValueError(('Caption covers changing hardware band',key,cap))
         physical=frame[:3]+rec[3:]
-        if key in ('arrival','departure'):key='planet3'
+        if key in ('arrival','departure','star_in'):key='planet3'
+        if key=='star_out':key='black'
         if key in seen:
             if seen[key]!=physical:raise ValueError(('Regional edition changes art',key))
             continue
@@ -508,13 +509,20 @@ def verify_epilogue_screens(rom,read,root,first,proof,order,ids):
         att=(q[::2,::2]+4*q[::2,1::2]+16*q[1::2,::2]+64*q[1::2,1::2]).tobytes()
         if screen[960:]!=att or h[24:]!=source['palette']:raise ValueError(('Movie colour readback',key))
         nt=np.frombuffer(screen[:960],np.uint8).reshape(30,32);error=0
+        if key in ('ship','ship2'):cockpits[key]=bytearray()
         for band in range(8):
             y=3*band;names=nt[y+2:y+5];pages=regs[4*band:4*band+4]
             real=hardware[pages[names//64],names%64].reshape(-1,16)
             original=np.frombuffer(source['source_sheet'],np.uint8).reshape(-1,16)[source['grid'][y:y+3]].reshape(-1,16)
-            error+=int(np.count_nonzero(unpack(real)!=unpack(original)))
+            decoded=unpack(real)
+            error+=int(np.count_nonzero(decoded!=unpack(original)))
+            if key in cockpits and band in (1,2,3):
+                cockpits[key].extend(decoded.reshape(3,32,64)[:,10:22].tobytes())
         if error!=source['changed_palette_indices']:raise ValueError(('Epilogue tile mismatch',key))
         slots[key]={k:source[k] for k in ('source_graphics','source_names','changed_palette_indices')}
+    if any(order[i+1]!=('ship2',cap) for i,(key,cap) in enumerate(order) if key=='ship'):
+        raise ValueError('Cockpit pilot selection')
+    if cockpits['ship']==cockpits['ship2']:raise ValueError('The two Life Force pilots share the same diagram')
     if set(seen)!=set(images):raise ValueError(('Unreachable ending graphics',set(images)-set(seen)))
     return slots
 
@@ -555,5 +563,71 @@ def verify_epilogue_motion(rom,labels):
     if native!=signal:raise ValueError('Native final SCC-to-FM effect')
     requests=read(35,labels['gofer_song_id'],labels['gofer_song_bank']-labels['gofer_song_id'])
     if not {0x4d,0x52}.issubset(requests):raise ValueError('Missing emergency sound')
-    return dict(flybys=flight,impact_classes=len(rules),waveform_source=hex(start),source_waveform_frames=(len(raw)-2)//34,
+    return dict(flybys=flight,starfield=verify_ending_stars(rom,labels,read),impact_classes=len(rules),
+                waveform_source=hex(start),source_waveform_frames=(len(raw)-2)//34,
                 fm_events=len(signal)//3,register_bytes=len(signal),native_voice_sha256=hashlib.sha256(native).hexdigest())
+
+def verify_ending_stars(rom,labels,read):
+    from gofer_stars import source_material
+    from gofer_epilogue import playlist
+    from gofer_tiles import unpack
+    from extract_nemesis3_msx import BANKS_26
+    (cy,cx),seeds,source_masks=source_material()
+    source_scene=source().win(BANKS_26)
+    n=source_scene(0xbc8e);limit=source_scene(0xbc7a);interval=source_scene(0xbc72)
+    def table(key,length):return read(34,labels['gofer_star_'+key],length)
+    xs,ys=table('sx',n),table('sy',n)
+    def velocity(axis):
+        lo,hi=table(axis,n),table(axis+'hi',n)
+        return [int.from_bytes(bytes([a,b]),'little',signed=True) for a,b in zip(lo,hi,strict=True)]
+    vx,vy=velocity('dx'),velocity('dy')
+    msx_colors=(14,4,6,10,15)
+    colors=[msx_colors[i] for i in table('color',n)]
+    if list(zip(ys,xs,vy,vx,colors))!=seeds:raise ValueError('Star trajectories in ROM')
+    code=read(34,labels['gofer_fly_begin'],labels['gofer_hide_flyby']-labels['gofer_fly_begin'])
+    update=read(34,labels['gofer_fly_tick'],32)
+    star_call=bytes.fromhex('a9028d008020')+struct.pack('<H',labels['gofer_stars_tick'])+bytes.fromhex('a9038d0080')
+    if star_call not in update:raise ValueError('Missing timed star update')
+    pages=table('pages',4);chr_start=16+rom[4]*16384
+    for reg,mapper in enumerate((0xc000,0xc010,0xd000,0xd010)):
+        if b'\xad'+struct.pack('<H',labels['gofer_star_pages']+reg)+b'\x8d'+struct.pack('<H',mapper) not in code:
+            raise ValueError('Star CHR bank')
+    masks=[]
+    for i,name in enumerate(table('tiles',6)):
+        if not name&1:raise ValueError('Star sprite window')
+        start=chr_start+1024*pages[name//64]+16*((name&63)-1)
+        pair=unpack([rom[start:start+16],rom[start+16:start+32]]).reshape(16,8)
+        if not np.array_equal(pair,source_masks[i%3]*(1 if i<3 else 3)):raise ValueError('RC-764 star mask')
+        if i<3:masks.append(int(np.count_nonzero(pair)))
+    inks=read(2,labels['gofer_star_inks'],10)
+    pilot=read(3,labels['sprite_palettes'],16)
+    if inks[:5]!=bytes(pilot[i] for i in (1,5,9,13,3)) or len(set(inks[5:]))!=5:
+        raise ValueError('Cinema palettes for stars and returning pilots')
+    results=[]
+    route=playlist(0,False)
+    for reverse,keys in enumerate((('star_out','planet0','planet1','planet2','planet3'),
+                                   ('star_in','recede3','recede2','recede1','recede0'))):
+        ticks=sum(t for key,cap,t,_ in route if cap is None and key in keys)
+        slots=[None]*limit;delay=1;seed=0;peak=0;born=0;digest=hashlib.sha256()
+        sign=-1 if reverse else 1
+        for _ in range(ticks):
+            frame=bytearray()
+            for i,star in enumerate(slots):
+                if star is None:continue
+                x,y,k=star;x=(x+sign*vx[k])&65535;y=(y+sign*vy[k])&65535
+                ix,iy=x>>8,y>>8
+                removed=(120<=ix<136 or 88<=iy<104) if reverse else (not 8<=ix<248 or iy>=192)
+                slots[i]=None if removed else (x,y,k)
+                if not removed:frame+=bytes((i,ix,iy,k))
+            delay-=1
+            if not delay:
+                if None in slots:
+                    seed=(seed+1)%n;i=slots.index(None);born+=1
+                    slots[i]=((xs[seed] if reverse else cx)<<8,(ys[seed] if reverse else cy)<<8,seed)
+                    delay=interval
+                else:delay=1
+            peak=max(peak,limit-slots.count(None));digest.update(bytes([len(frame)])+frame)
+        if not born or peak<2:raise ValueError('No moving starfield')
+        results.append(dict(ticks=ticks,emitted=born,peak=peak,positions_sha256=digest.hexdigest()))
+    return dict(source='p28:BBE9-BE34',timelines=results,seed_positions=n,slots=limit,
+                mask_pixels=masks,source_colors=len(msx_colors),refresh='deterministic 16-bit sequence')

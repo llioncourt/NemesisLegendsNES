@@ -75,15 +75,16 @@ def plates():
     v,n=console()
     # The cockpit monitor shows the active pilot's craft. Use the cartridge
     # chosen for all playable craft in this campaign, including the epilogue.
-    from assets import BASE,cartridge,catalogue
-    row,_=cartridge('NES','salamander')
-    entry=next(e for e in catalogue(row,'naves-jogaveis') if e['details']['axis']=='horizontal'
-               and e['details']['player']==1 and e['details']['state']=='reto-a')
-    ship=Image.open(BASE/entry['file']).convert('RGBA')
-    def monitor(im):
+    from assets import RGB,SHIP_STATES,compose,player_art,tiles_nes
+    banks,poses,palettes,_=player_art()
+    bank=tiles_nes(bytes(4096)+banks[0].ljust(4096,b'\0'))
+    inks=np.frombuffer(palettes[0],np.uint8)
+    for pilot,key in enumerate(('ship','ship2')):
+        ship=compose(poses[pilot*len(SHIP_STATES)],bank,inks,RGB)
         draw=ship.resize((ship.width*2,ship.height*2),Image.Resampling.NEAREST)
-        im.paste(draw,(128-draw.width//2,64-draw.height//2),draw)
-    capture('ship',0x73e0,0x8d3e,monitor)
+        def monitor(im,overlay=draw):
+            im.paste(overlay,(128-overlay.width//2,64-overlay.height//2),overlay)
+        capture(key,0x73e0,0x8d3e,monitor)
     pc=w.word(0x8dde);tail=pc
     while w(tail):tail+=6
     load(pc,tail+1);src.rle(v,w,w.word(0x8de9),w.word(0x8dec))
@@ -146,13 +147,13 @@ def playlist(language,secret):
         image('alarm'+str(frame),duration,1);counter-=duration
     caption(2,'alarm10')
     if w(0x854c)!=0xaf:raise ValueError('RC-764 star timer initialization')
-    image('black',256,2)
+    image('star_out',256,2)
     for n in range(w(0x856d)-1):image('planet'+str(n),w(0x8580),2)
     paths=flybys()
     image('arrival',sum(s[0] for s in paths[0][2]),3)
     caption(3,'planet3')
     image('departure',sum(s[0] for s in paths[1][2]),3)
-    image('planet3',w(0x85d0),3)
+    image('star_in',w(0x85d0),3)
     for n in range(w(0x85e1),-1,-1):image('recede'+str(n),w(0x85f8),3)
     system=source().win((1,2,3))
     out.append(('black',None,w(0x8665),system(w.word(0x866a)+1)))
@@ -241,8 +242,18 @@ def epilogue_cart(atlas,storage,db,ids,first):
             evidence.append(dict(name=key,source_graphics=images[key]['source_graphics'],
                                  source_names=images[key]['source_names'],changed_palette_indices=int(errors[i]),
                                  grid=raw[i],source_sheet=sheet,attrs=attrs[i],palette=pal))
-    for name in ('arrival','departure'):bases[name]=bases['planet3']
+    for name in ('arrival','departure','star_in'):bases[name]=bases['planet3']
+    bases['star_out']=bases['black']
     order=[];lanes=[]
+    def add_picture(key,cap):
+        pair=(key,cap)
+        if pair not in directions:
+            body,deck=bases[key]
+            ref=far(body+bytes([255 if cap is None else ids.index(cap)]))
+            directions[pair]=bytes([ref[0]|128])+ref[1:]+deck
+            order.append(pair)
+            if key=='ship':add_picture('ship2',cap)
+        return first+order.index(pair)
     for lang in range(2):
         normal=playlist(lang,False);secret=playlist(lang,True);split=0
         while split<min(len(normal),len(secret)) and normal[split]==secret[split]:split+=1
@@ -251,18 +262,22 @@ def epilogue_cart(atlas,storage,db,ids,first):
             for key,cap,ticks,tune in records:
                 if key is None:code=ids.index(cap);flag=route
                 else:
-                    pair=key,cap
-                    if pair not in directions:
-                        body,deck=bases[key]
-                        ref=far(body+bytes([255 if cap is None else ids.index(cap)]))
-                        directions[pair]=bytes([ref[0]|128])+ref[1:]+deck;order.append(pair)
-                    code=first+order.index(pair);flag=128|route
+                    code=add_picture(key,cap);flag=128|route
                 if not 0<ticks<=65535 or code>=255:raise ValueError(('Ending cue',key,cap,ticks,code))
                 lane.extend(struct.pack('<BBHB',code,flag,ticks,tune))
         lanes.append(far(bytes(lane)+b'\xff'))
     tables=''.join(db('gofer_end_'+n,[r[i] for r in lanes]) for i,n in enumerate(('bank','lo','hi')))
     for i,name in enumerate(('arrival','departure')):
         tables+=f'GOFER_FLY_{i} = {first+order.index((name,None))}\n'
+    for direction,keys in (('OUT',['star_out']+['planet'+str(i) for i in range(4)]),
+                           ('IN',['star_in']+['recede'+str(i) for i in range(3,-1,-1)])):
+        indices=[first+order.index((key,None)) for key in keys]
+        if indices!=list(range(indices[0],indices[-1]+1)):raise ValueError('Star camera order')
+        tables+=f'GOFER_STAR_{direction} = {indices[0]}\nGOFER_STAR_{direction}_LAST = {indices[-1]}\n'
+    displays=[i for i,(key,cap) in enumerate(order) if key=='ship']
+    if len(displays)!=3 or first+len(order)>255:raise ValueError('Cockpit film directory')
+    for i,index in enumerate(displays):
+        tables+=f'GOFER_DISPLAY_SHIP_{i} = {first+index}\n'
     return b''.join(directions[p] for p in order),tables,evidence,order
 
 

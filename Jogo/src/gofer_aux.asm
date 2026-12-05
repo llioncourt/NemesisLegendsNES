@@ -676,15 +676,70 @@ gofer_fly_y=$61c7
 gofer_fly_x=$61c9
 gofer_oam_ready=$61cb
 gofer_fly_begin:
+ lda gofer_cut_id
+ beq @epilogue
+ rts
+@epilogue:
+ lda gofer_caption_bytes
+ cmp #GOFER_STAR_OUT
+ bcc @regular
+ cmp #GOFER_STAR_OUT_LAST+1
+ bcc @outward
+ cmp #GOFER_STAR_IN
+ bcc @regular
+ cmp #GOFER_STAR_IN_LAST+1
+ bcs @regular
+ lda #3
+ bne @field
+@outward:
+ lda #2
+@field:
+ cmp gofer_fly_active
+ bne @new_field
+ rts
+@new_field:
+ sta gofer_fly_active
+ lda gofer_star_pages
+ sta $c000
+ lda gofer_star_pages+1
+ sta $c010
+ lda gofer_star_pages+2
+ sta $d000
+ lda gofer_star_pages+3
+ sta $d010
+ lda #0
+ sta gofer_star_seed
+ lda #1
+ sta gofer_star_delay
+ jmp gofer_hide_flyby
+@regular:
  lda gofer_fly_active
  beq @select
+ lda sequel_obj_registers
+ sta $c000
+ lda sequel_obj_registers+1
+ sta $c010
+ lda sequel_obj_registers+2
+ sta $d000
+ lda sequel_obj_registers+3
+ sta $d010
  jsr gofer_hide_flyby
 @select:
  lda #0
  sta gofer_fly_active
- lda gofer_cut_id
- bne @done
  lda gofer_caption_bytes
+ ldx player
+ beq @flight
+ cmp #GOFER_DISPLAY_SHIP_0
+ beq @alternate_ship
+ cmp #GOFER_DISPLAY_SHIP_1
+ beq @alternate_ship
+ cmp #GOFER_DISPLAY_SHIP_2
+ bne @flight
+@alternate_ship:
+ inc gofer_caption_bytes
+ rts
+@flight:
  ldx #0
  cmp #GOFER_FLY_0
  beq @origin
@@ -722,13 +777,23 @@ gofer_hide_flyby:
  inx
  inx
  inx
- cpx #32                       ; Life Force horizontal posture uses at most eight pieces
+ cpx #96                       ; both flight sprites and all 24 star slots
  bcc @hide
  lda #1
  sta gofer_oam_ready
  rts
 
 gofer_fly_tick:
+ lda gofer_fly_active
+ cmp #2
+ bcc @ship_path
+ lda #2
+ sta $8000
+ jsr gofer_stars_tick
+ lda #3
+ sta $8000
+ rts
+@ship_path:
  ldx gofer_fly_phase
  clc
  lda gofer_fly_y
