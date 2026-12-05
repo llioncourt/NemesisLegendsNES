@@ -87,7 +87,7 @@ def pitch_delta(stream):
 def compile_score(storage,db):
     stored={};segments={b'':bytes(3)};songs=[];material={}
     def far(data):
-        if data not in stored:stored[data]=struct.pack('<BH',*storage.add(data))
+        if data not in stored:stored[data]=struct.pack('<BH',*storage.intern(data))
         return stored[data]
     for request,lanes in voices().items():
         deck=bytearray()

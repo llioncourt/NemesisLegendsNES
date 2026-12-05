@@ -46,6 +46,13 @@ def compile_homeworld(room, objects, protected, palette, db):
         for ink in inks:
             poses.append(tms_pose([(0,0,sprite16(sprites,pat),ink)],drawers.PALETA))
     sheet, shapes=pack_actors(room,palette,objects,protected,poses,allow_background=True)
+    # The same physical pages hold the shutter/core replacements and the
+    # background-table half of the native 8x16 ship and enemy records.
+    used={name for band in look for name in band}
+    for pose in shapes:
+        for _,name,_,_ in pose:
+            if not name&1:used.update((name,name+1))
+    room['field_references']=used
     masks=[np.packbits(np.asarray(im.getchannel('A'))!=0,axis=1,bitorder='little').T.tobytes() for im in poses]
     t=dict(vn_guns=b''.join(guns)+b'\xff\xff',vn_mob=b''.join(mobiles),vn_sectors=sectors,
            vn_gate_lo=[x&255 for x,y,k in sites],vn_gate_hi=[x>>8 for x,y,k in sites],

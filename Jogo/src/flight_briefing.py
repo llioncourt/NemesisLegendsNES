@@ -234,7 +234,7 @@ def briefing(chrrom,storage,db):
             attrs=np.zeros((16,16),np.uint8);attrs[:15]=attr
             attr_bytes=(attrs[::2,::2]+4*attrs[::2,1::2]+16*attrs[1::2,::2]+64*attrs[1::2,1::2]).tobytes()
             screens.append(nt+attr_bytes+palette)
-            if len(screens)==1:bank,addr=storage.add(pack_panel(screens[0]))
+            if len(screens)==1:bank,addr=storage.intern(pack_panel(screens[0]))
             pose_hashes.append(sha256(screens[-1]).hexdigest())
             states.append((stage,len(sheets),bank,addr))
         # A patch describes all variable cells, so either hidden nametable can
@@ -244,7 +244,7 @@ def briefing(chrrom,storage,db):
         for screen in screens:
             pack=bytearray([len(variable)])+screen[1024:]
             for i in variable:pack.extend((0x20+i//256,i&255,screen[i]))
-            patches.append(storage.add(pack) if variable else (0,0))
+            patches.append(storage.intern(pack) if variable else (0,0))
         if stage==8:
             # Decode the three labels and thirty route markers drawn by p10:A474..A501.
             nav=bytearray(16384)

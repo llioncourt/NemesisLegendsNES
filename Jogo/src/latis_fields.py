@@ -170,7 +170,7 @@ def field_spares(rooms):
     flight = {0,1,3,5}
     per_page = {}
     for i,room in enumerate(rooms):
-        named = {t for col in room["columns"] for t in col[:22]}
+        named = {t for col in room["columns"] for t in col[:22]}|room.get('field_references',set())
         for reg,page in enumerate((room['chr_page'],room['chr_tail'],room['chr_tail']+1)):
             allow = set()
             if i in simple:
@@ -178,7 +178,7 @@ def field_spares(rooms):
                     t=64*reg+n
                     if 0<t<190 and t not in named and not any(room['chr'][16*t:16*(t+1)]):
                         allow.add(n)
-            if i in flight:
+            if i in flight or 'field_references' in room:
                 raw=room['chr'][1024*reg:1024*(reg+1)]
                 first=next((n for n in range(64) if not any(raw[16*n:16*n+16])),64)
                 for n in range(1,64):
@@ -200,7 +200,7 @@ def encode_field(f,atlas,storage):
     mapped=np.array([lookup[t] for t in tiles],np.uint8)[grid]
     blocks,strips,sb,strip_table,block_table=store_grid(mapped,attrs,codes>=f.threshold,storage)
     def add(payload):
-        return struct.pack('<BH',*storage.add(payload))
+        return struct.pack('<BH',*storage.intern(payload))
     paths=bytearray()
     for r in f.route:
         if r[0]==WAVE:paths.extend(struct.pack('<BHH',*r))
@@ -228,12 +228,12 @@ def store_grid(mapped,attrs,walls,storage):
         raw=bytes(strip)
         stripes.append(strips.setdefault(raw,len(strips)))
     def add(payload):
-        b,a=storage.add(payload)
+        b,a=storage.intern(payload)
         return struct.pack('<BH',b,a)
     # One seek per 4x4 tile. Absolute strip pointers avoid a multiplication
     # in the PPU producer and keep each data object inside its 8 KiB window.
     data=b''.join(strips)
-    sb,sa=storage.add(data)
+    sb,sa=storage.intern(data)
     stride=mapped.shape[0]//4
     strip_table=b''.join(struct.pack('<H',sa+stride*i) for i in stripes)
     # Four row numbers, two high bits per row, attribute byte, collision mask.

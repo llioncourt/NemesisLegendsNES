@@ -101,7 +101,7 @@ def battle_program(atlas,storage,db):
         at=np.zeros((16,16),np.uint8);at[4:15]=attrs
         flags=at[::2,::2]+4*at[::2,1::2]+16*at[1::2,::2]+64*at[1::2,1::2]
         block=b''.join(packed_line(row) for row in grid)+packed_line(flags[2:].tobytes())
-        def far(blob):return struct.pack('<BH',*storage.add(blob))
+        def far(blob):return struct.pack('<BH',*storage.intern(blob))
         if k==14:hp=w(0xbacf)
         else:
             pos=inits[k]
@@ -137,7 +137,7 @@ def battle_program(atlas,storage,db):
         head+=b''.join(struct.pack('<hHBBB',*p) for p in parts)
         # All headers have the secondary raster banks at a stable offset.
         head=head.ljust(48,b'\0')+bytes(regs[1])+bytes(regs[2])
-        refs[k]=storage.add(head);report.append(dict(id=k,stage=stage,source=origin,rows=grid.shape[0],
+        refs[k]=storage.intern(head);report.append(dict(id=k,stage=stage,source=origin,rows=grid.shape[0],
               columns=grid.shape[1],source_size=im.size,source_cells=im.width*im.height//64,
               regs=regs,parts=parts,changed_pixels=changed,header=head,rows_native=grid,attributes=flags))
     out=''

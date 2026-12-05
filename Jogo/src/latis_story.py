@@ -162,9 +162,9 @@ def film_cart(atlas,storage,db,scenes):
         packed=(attrs[::2,::2]+4*attrs[::2,1::2]+16*attrs[1::2,::2]+64*attrs[1::2,1::2]).tobytes()
         screen=dest.tobytes()+packed+pal
         blob=pack_panel(screen)
-        if blob not in material:material[blob]=storage.add(blob)
+        if blob not in material:material[blob]=storage.intern(blob)
         page_key=bytes(banks)
-        if page_key not in tables:tables[page_key]=storage.add(page_key)
+        if page_key not in tables:tables[page_key]=storage.intern(page_key)
         bank,ptr=material[blob];pb,pp=tables[page_key]
         pages.append((bank,ptr&255,ptr>>8,pb,pp&255,pp>>8))
         clips.append(name)
@@ -181,7 +181,7 @@ def film_cues(names,storage,db):
     def triple(key,values):
         return ''.join(db(key+'_'+tag,[v[j] for v in values]) for j,tag in enumerate(('bank','lo','hi')))
     def save(b):
-        bank,ptr=storage.add(bytes(b));return bank,ptr&255,ptr>>8
+        bank,ptr=storage.intern(bytes(b));return bank,ptr&255,ptr>>8
     programs=[]
     for good in (False,True):
         for jp in (False,True):

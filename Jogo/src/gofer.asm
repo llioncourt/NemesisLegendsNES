@@ -205,6 +205,10 @@ gofer_pick_origin:
  lda #240
  sta gofer_rush
 @art:
+ jsr gofer_restore_screen
+ jmp gofer_frame
+
+gofer_restore_screen:
  jsr gofer_art_load
  jsr gofer_sprite_regs
  jsr gofer_gate
@@ -222,7 +226,7 @@ gofer_pick_origin:
  cli
  lda #$a0
  sta $2000
- jmp gofer_frame
+ rts
 
 gofer_field_deck=$75d0
 gofer_deck_offsets:
@@ -551,7 +555,9 @@ gofer_mask_byte:
 
 gofer_door_touch:
  lda gofer_door
- beq @done
+ bne @near
+ rts
+@near:
  lda lat_shipy
  sec
  sbc gofer_dy
@@ -574,11 +580,30 @@ gofer_door_touch:
  cpx #8
  bcc @upgrade
  cpx #11
- bcs @sound
+ bcs @secret_board
  lda gofer_map_bits
- ora gofer_mask,x
+ bne @mark
+ txa
+ clc
+ adc #3
+ tax
+@mark:
+ ldy gofer_door
+ lda gofer_map_bits
+ ora gofer_mask,y
  sta gofer_map_bits
- jmp @sound
+ txa
+ sec
+ sbc #2
+ tax
+ bne @board
+@secret_board:
+ inx
+@board:
+ lda #0
+ sta gofer_door
+ lda #254
+ jmp gofer_between
 @upgrade:
  lda gofer_secret
  cmp #7
@@ -1901,6 +1926,13 @@ gofer_final_film:
  jmp latis_next_preview
 @campaign:
  lda gofer_destination
+ cmp #254
+ bne @route
+ lda #0
+ sta lat_count
+ sta lat_arena_pending
+ jmp gofer_restore_screen
+@route:
  cmp #255
  beq @final_save
  jmp gofer_commit

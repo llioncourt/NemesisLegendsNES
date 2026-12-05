@@ -96,7 +96,7 @@ def pack(atlas,storage,db,font_page):
         if len(native)>18:raise ValueError('Weapon label exceeds the HUD')
         left=(18-len(native))//2
         descriptors.append(bytes(left)+bytes(native)+bytes(18-left-len(native)))
-    bank,base=storage.add(b''.join(descriptors))
+    bank,base=storage.intern(b''.join(descriptors))
     w=source().win((1,4,5))
     out=f'GOFER_HUD_PAGE = {page}\nGOFER_LABEL_BANK = {bank}\nGOFER_LABEL_PTR = {base}\n'
     out+=db('gofer_hud_deck',[page,*regs])
@@ -112,7 +112,7 @@ def pack(atlas,storage,db,font_page):
             # SPEED UP has seven levels and uses all seven name IDs.
             if slot==0:names.extend(w.raw(p,4));continue
             names.extend(w.raw(p,n)+bytes(4-n))
-    bank2,p2=storage.add(names)
+    bank2,p2=storage.intern(names)
     out+=f'GOFER_NAME_BANK = {bank2}\nGOFER_NAME_PTR = {p2}\n'
     from chapter_menu import encode
     screens=(('SELECT EQUIPMENT',('MISSILE       LASER', 'PHOTON        LASER',
@@ -129,7 +129,7 @@ def pack(atlas,storage,db,font_page):
             addr=0x2000+32*row+col
             data.extend((addr>>8,addr&255,len(line)));data.extend(encode(line))
         data[:4]=bytes([font_page])*4
-        records.append(storage.add(bytes(data)))
+        records.append(storage.intern(bytes(data)))
     for i,tag in enumerate(('bank','lo','hi')):
         out+=db('gofer_choose_'+tag,[(p[0],p[1]&255,p[1]>>8)[i] for p in records])
     out+=db('gofer_gear_caps',caps)

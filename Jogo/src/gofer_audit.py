@@ -207,7 +207,7 @@ def verify_narrative(rom,labels,ids,film_root,first,expected):
         if changed!=expected[index]['changed_palette_indices']:raise ValueError(('RC-764 chronicle CHR',index+1))
         scenes.append(dict(expected[index],texels=256*192))
     cue_counts=[]
-    for cut in range(5):
+    for cut in range(1+len(computer)):
         for language in range(2):
             k=cut*2+language
             p=bytes(read(35,labels['gofer_cut_'+s]+k,1)[0] for s in ('bank','lo','hi'));b,pc=far(p)

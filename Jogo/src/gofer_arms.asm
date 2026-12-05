@@ -76,9 +76,22 @@ gofer_track_options:
  lda gofer_fixed_offsets,y
  clc
  adc lat_shipy
+ cmp #$e0                     ; p04:868C interprets the wrapped top margin
+ bcc @fixed_bottom
+ lda #0
+@fixed_bottom:
+ cmp #$a5
+ bcc @fixed_y
+ lda #$a5
+@fixed_y:
  sta gofer_emit_y,x
  lda gofer_fixed_offsets+1,y
- jmp @offset_x
+ clc
+ adc lat_shipx
+ cmp #$e8
+ bcc @set_x
+ lda #0
+ beq @set_x
 @orbit:
  lda lat_anim
  cpx #2
@@ -93,9 +106,18 @@ gofer_track_options:
  adc lat_shipy
  sta gofer_emit_y,x
  lda gofer_orbit+1,y
-@offset_x:
+ bmi @left
  clc
  adc lat_shipx
+ bcc @set_x
+ lda #$f8                     ; positive overflow at p04:8642
+ bne @set_x
+@left:
+ clc
+ adc lat_shipx
+ bcs @set_x
+ lda #0
+@set_x:
  sta gofer_emit_x,x
  inx
  cpx #3

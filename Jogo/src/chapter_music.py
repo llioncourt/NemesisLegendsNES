@@ -77,7 +77,7 @@ def chapter_music(storage, db, requests, kgc_ids):
     for i in range(0,len(refs),8):
         voices=refs[i:i+8]
         directory=bytes([b for b,a in voices]+[a&255 for b,a in voices]+[a>>8 for b,a in voices])
-        pages.append(storage.add(directory))
+        pages.append(storage.intern(directory))
     out=db("fm_dir_bank",[b for b,a in pages])+db("fm_dir_lo",[a&255 for b,a in pages])+db("fm_dir_hi",[a>>8 for b,a in pages])
     out+=db("fm_low",[x&255 for x in numbers])+db("fm_high",[16+2*b+(n>>8) for b,n in zip(blocks,numbers)])
     # The distress signal uses the two lanes left free by request $40. Keep

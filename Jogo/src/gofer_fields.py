@@ -118,7 +118,7 @@ def course(stage):
 def compile_courses(atlas,storage):
     from latis_fields import store_grid
     def add(material):
-        return struct.pack('<BH',*storage.add(material))
+        return struct.pack('<BH',*storage.intern(material))
     fields={}
     material=[]
     for stage in range(1,12):

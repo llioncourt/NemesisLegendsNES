@@ -81,6 +81,7 @@ def db(name, values):
 class BankData:
     def __init__(self):
         self.pages = []
+        self.shared = {}
         # Once the 35 data windows are occupied, use the explicitly reserved
         # tails of switchable modules. The assembler checks each boundary.
         self.tails = {bank:(start,bytearray()) for bank,start in
@@ -108,6 +109,21 @@ class BankData:
         pos=len(self.pages[bank])
         self.pages[bank].extend(data)
         return 5+bank,0xc000+pos
+
+    def intern(self, material):
+        """Share an immutable record or a substring of an earlier immutable record."""
+        blob=bytes(material)
+        if blob not in self.shared:
+            for previous,(bank,addr) in self.shared.items():
+                if len(previous)>=len(blob):
+                    at=previous.find(blob)
+                    if at>=0:
+                        location=(bank,addr+at)
+                        break
+            else:
+                location=self.add(blob)
+            self.shared[blob]=location
+        return self.shared[blob]
 
     def write(self,bank,address,material):
         if bank in self.tails:
@@ -153,7 +169,7 @@ def compile_rooms(rooms, chrrom, data):
         else:
             indices=[columns[c] for c in room["columns"]]
             seq=b"".join(struct.pack("<BB",j&255,5+(j>>8)) for j in indices)
-            if seq not in sequences:sequences[seq]=data.add(seq)
+            if seq not in sequences:sequences[seq]=data.intern(seq)
             bank,address=sequences[seq]
         pattern = room["chr"]
         if pattern not in tile_sets:
@@ -658,14 +674,15 @@ def main():
     from latis_story import film_cart, story_screens, film_cues
     film_directory,film_names,film_proof,latis_pictures=film_cart(atlas,data,db,story_screens())
     latis_tables+=latis_arena_tables+film_directory+film_cues(film_names,data,db)
-    from gofer_story import caption_cart,extra_captions,narrative_cues,opening_pictures
-    gofer_captions,gofer_caption_ids,gofer_caption_dir=caption_cart(atlas,data,db,extra_captions())
+    from gofer_story import caption_cart,extra_captions,narrative_cues,opening_pictures,main_caption_decks
+    gofer_fonts=main_caption_decks(atlas)
     from gofer_actors import install_actors
     gofer_enemies=install_actors(atlas,data,db,palettes[0],[shared.get(p,p) for p in range(sequel_page,sequel_page+4)])
     from gofer_gear import pack as pack_gofer_gear
     gofer_gear,gofer_labels,gofer_names=pack_gofer_gear(atlas,data,db,int(re.search(r'MENU_CHR = (\d+)',menu_table)[1]))
     from gofer_fields import compile_courses
     gofer=compile_courses(atlas,data)
+    gofer_captions,gofer_caption_ids,gofer_caption_dir=caption_cart(atlas,data,db,extra_captions(),gofer_fonts)
     gofer_directory=data.add(b''.join(f['address'] for f in gofer))
     gofer_tables=f"GOFER_BANK = 35\nGOFER_DIR_BANK = {gofer_directory[0]}\nGOFER_DIR = {gofer_directory[1]}\n"
     from gofer_art import battle_program,native_actor_tables

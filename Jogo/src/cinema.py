@@ -98,7 +98,7 @@ def compile_cinema(chrrom,storage,db,spares,requests,logo_patterns):
     states=[];groups=[];names={};expected=[];pixels=[]
     group_of=[];patches=[];scripts={};dedup={}
     def store(blob):
-        if blob not in dedup:dedup[blob]=storage.add(blob)
+        if blob not in dedup:dedup[blob]=storage.intern(blob)
         return dedup[blob]
     def panel(image):
         surface=Image.new('RGB',(256,240))
