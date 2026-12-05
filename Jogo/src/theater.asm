@@ -11,7 +11,8 @@ theater_displayed_oam=$6c1c
 theater_displayed_chr=$6c1d
 theater_campaign_audio=$6c20
 theater_saved_debris=forge_values ; never used for UI fields until the show has closed
-THEATER_COUNT=56
+THEATER_BAYS=56
+THEATER_COUNT=85
 
 theater_solo:
  db 0,0,0,1,2,4,5,6,21,23,20
@@ -252,6 +253,28 @@ theater_dispatch:
  lda #0
  sta ending_patch
  ldx theater_id
+ cpx #THEATER_BAYS
+ bcc @listed
+ txa
+ sec
+ sbc #THEATER_BAYS
+ cmp #28
+ bcc @kit
+ lda #15
+ jmp gofer_preview_bridge
+@kit:
+ ldy #0
+@group:
+ cmp #7
+ bcc @level
+ sbc #7
+ iny
+ bne @group
+@level:
+ clc
+ adc theater_bay_offset,y
+ jmp gofer_preview_bridge
+@listed:
  ldy theater_reel,x
  lda theater_entry_lo,y
  sta forge_ptr
@@ -259,6 +282,8 @@ theater_dispatch:
  sta forge_ptr+1
  lda theater_argument,x
  jmp (forge_ptr)
+theater_bay_offset:
+ db 16,24,32,40
 
 theater_brief:
  ldx #0                    ; panel zero selects the international prologue

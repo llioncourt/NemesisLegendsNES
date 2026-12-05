@@ -605,13 +605,24 @@ gofer_door_touch:
  lda #254
  jmp gofer_between
 @upgrade:
+ ldy #0
  lda gofer_secret
  cmp #7
- bcs @sound
+ bcs @workshop
  inc gofer_secret
- jsr gofer_prepare_hud
-@sound:
- inc fx_request+SND_07
+ ldy gofer_secret
+@workshop:
+ sty gofer_index
+ lda gofer_traits
+ and #3
+ asl a
+ asl a
+ asl a
+ ora gofer_index
+ clc
+ adc #14
+ tax
+ jmp @board
 @erase:
  lda #0
  sta gofer_door
@@ -1239,7 +1250,9 @@ gofer_shots:
 @next:
  stx lat_cursor
  lda lat_shotlive,x
- beq @more
+ bne @move_round
+ jmp @more
+@move_round:
  jsr gofer_projectile_move
  bcs @remove
  lda lat_shotx,x
@@ -1252,6 +1265,9 @@ gofer_shots:
  bne @remove
  lda lat_boss_id
  beq @enemies
+ lda #1
+ jsr gofer_auxiliary
+ bcc @enemies
  jsr gofer_gate
  dw lat_part_hit
  bcs @remove
@@ -1271,6 +1287,8 @@ gofer_shots:
  bcs @skip
 @right_side:
  eor #255
+ clc
+ adc #1
  cmp gofer_width
  bcs @skip
 @vertical:
@@ -1280,9 +1298,12 @@ gofer_shots:
  bcc @below
  cmp gofer_actor_height,y
  bcc @hit
+ beq @hit
  bcs @skip
 @below:
  eor #255
+ clc
+ adc #1
  cmp gofer_height
  bcs @skip
 @hit:
@@ -1805,6 +1826,19 @@ gofer_final_film:
  inx
 @language:
  lda gofer_cut_id
+ cmp #14
+ bcc @story
+ lda #0
+ jsr gofer_auxiliary
+ jsr gofer_paint_card
+ lda #2
+ jsr gofer_auxiliary
+ lda #3
+ sta lat_film_mode
+ jsr gofer_card_on
+ jmp @wait
+@story:
+ cmp #0
  beq @final
  sec
  sbc #1
@@ -1914,6 +1948,9 @@ gofer_final_film:
  lda gofer_caption_ticks
  ora gofer_caption_ticks+1
  bne @wait
+ lda gofer_cut_id
+ cmp #14
+ bcs @exit
  jmp @cue
 @exit:
  jsr blank_field

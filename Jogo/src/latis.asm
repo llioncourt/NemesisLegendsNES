@@ -87,6 +87,19 @@ gofer_commit:
  pla
  jmp gofer_save_room
 
+; Both interrupt entries remain mapped while the fourth chapter borrows $C000.
+gofer_auxiliary:
+ ldx #GOFER_AUX_BANK
+ stx $9000
+ jsr gofer_aux_dispatch
+ php
+ pha
+ lda #GOFER_BANK
+ sta $9000
+ pla
+ plp
+ rts
+
  pad $a047,$ff
  jmp lat_nmi
 

@@ -71,7 +71,8 @@ def compile_ruins(main,cave,objects,palette,db):
     inks,stats=field_pages(room,vr,V,D,features,cells)
     assert room['planet_upper']==room['chr'][2048:3072],stats
     for dest,columns in ((main,room['columns'][:width]),(cave,room['columns'][width:])):
-        dest.update(chr=room['chr'],palette=room['palette'],columns=columns)
+        dest.update(chr=room['chr'],palette=room['palette'],columns=columns,
+                    field_references={name for band in inks for name in band})
     main['checkpoint']=p.word(1,0x694c+4)-31
     # The generator-$01 tracker uses the NES counterpart already carried by the first planet.
     art=[];frames={}

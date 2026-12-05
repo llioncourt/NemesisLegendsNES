@@ -2814,3 +2814,6 @@ story_free_37:
  include "gofer_music.asm"
 story_free_35:
  pad $e000,$ff
+ base GOFER_AUX_START
+ include "gofer_aux.asm"
+gofer_aux_end:

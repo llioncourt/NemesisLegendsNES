@@ -99,7 +99,15 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
     allowed=set(range(0x104,0x107))|set(range(0x16a,0x170))|set(range(0x196,0x199))|set(range(0x1b00,0x1b00+len((temp/"start.bin").read_bytes())))|{0x1ffa,0x1ffb,0x1ffe,0x1fff}
     modules=(temp/"flight.bin").read_bytes()
     fixed_module=25*8192
-    extensions=modules[fixed_module+1000:-5*8192]
+    factory_end=fixed_module+1000+0x3500+92+28
+    extensions=modules[fixed_module+1000:factory_end]
+    auxiliary=modules[factory_end+5*8192:]
+    a,z=labels['gofer_aux_dispatch'],labels['gofer_aux_end']
+    if not auxiliary or len(auxiliary)!=z-a or prg(34,a,len(auxiliary))!=auxiliary:
+        raise ValueError('Fourth chapter auxiliary code differs from linked PRG')
+    gate=bytes.fromhex('a2228e009020')+struct.pack('<H',a)+bytes.fromhex('0848a9238d0090682860')
+    if prg(36,labels['gofer_auxiliary'],len(gate))!=gate:
+        raise ValueError('Fourth chapter return bank')
     for bank,address,part in [(1,0xc100,extensions[:0x1d00]),(2,0xc800,extensions[0x1d00:0x3500])]:
         original=ref[16+8192*bank+(address&8191):16+8192*bank+(address&8191)+len(part)]
         if any(b!=255 for b in original) or prg(bank,address,len(part))!=part:raise ValueError("Factory PRG overlays V5 code")

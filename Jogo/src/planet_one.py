@@ -131,6 +131,7 @@ def compile_scenery(p,room,hatches,rotors,actors,db):
         return {shutters[1-flag][2*x+y]}
     from planet_colors import field_pages
     lookup,metrics=field_pages(room,vr,V,D,features,variants)
+    room['field_references']={name for band in lookup for name in band}
     lanes=[255]*room['width']
     for i,(x,y,w,h,flags) in enumerate(features):
         for dx in range(w):

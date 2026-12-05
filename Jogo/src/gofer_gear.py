@@ -67,7 +67,9 @@ def pack(atlas,storage,db,font_page):
     forms,labels=art()
     # A single fixed $0000 window contains every gauge and blank name 0.
     # The other three registers change together with the weapon label.
-    need=set(forms)
+    from gofer_workshop import components, workshop
+    part_tiles={t for _,_,grid,_,_ in components().values() for row in grid for t in row if any(t)}
+    need=set(forms)|part_tiles
     options=[]
     for p,row in enumerate(atlas.pages):
         if any(row[0]) or 0 in atlas.free[p]:continue
@@ -77,7 +79,7 @@ def pack(atlas,storage,db,font_page):
     if not options:raise ValueError('RC-764 footer CHR')
     _,_,page=min(options)
     mapping={pattern:i for i,pattern in enumerate(atlas.pages[page]) if i not in atlas.free[page]}
-    for pattern in forms:
+    for pattern in [*forms,*sorted(part_tiles)]:
         if pattern in mapping:continue
         k=min(atlas.free[page]);atlas.free[page].remove(k)
         atlas.pages[page][k]=pattern;mapping[pattern]=k
@@ -141,4 +143,6 @@ def pack(atlas,storage,db,font_page):
     out+=db('gofer_fixed_offsets',w.raw(w.word(0x867c)+2,4))
     out+=f'GOFER_SHOT_SPEED = {w(0x88bb)}\nGOFER_DOUBLE_SPEED = {w(0x892d)}\n'
     out+=f'GOFER_LASER_GROW = {w(0x8a57)}\nGOFER_LASER_LIFE = {w(0x89b6)}\n'
-    return out,(bank,base),(bank2,p2)
+    service=workshop(storage,[page,*regs],[mapping[t] for t in forms],descriptors,mapping,font_page)
+    out+=f'GOFER_SERVICE_BANK = {service[0]}\nGOFER_SERVICE_DIR = {service[1]}\n'
+    return out,(bank,base),(bank2,p2),service

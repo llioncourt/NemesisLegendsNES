@@ -78,6 +78,13 @@ def db(name, values):
                                    for i in range(0,len(data),24))
 
 
+GOFER_AUX_START = 0xdc00
+
+
+def data_capacity(index):
+    return GOFER_AUX_START-0xc000 if index==29 else BANK
+
+
 class BankData:
     def __init__(self):
         self.pages = []
@@ -94,16 +101,16 @@ class BankData:
     def add(self, data):
         if len(data)>BANK:
             raise ValueError("Object crosses an 8 KiB PRG window")
-        bank=next((i for i,page in enumerate(self.pages) if len(page)+len(data)<=BANK),len(self.pages))
+        bank=next((i for i,page in enumerate(self.pages) if len(page)+len(data)<=data_capacity(i)),len(self.pages))
         if len(self.pages)>=27:
-            spans=[(BANK-len(page),5+i,0xc000,page) for i,page in enumerate(self.pages)]
+            spans=[(data_capacity(i)-len(page),5+i,0xc000,page) for i,page in enumerate(self.pages)]
             spans.extend((0xe000-start-len(tail),number,start,tail) for number,(start,tail) in self.tails.items())
             fits=[span for span in spans if span[0]>=len(data)]
             if fits:
                 _,number,start,page=min(fits,key=lambda s:(s[0],s[1]))
                 addr=start+len(page);page.extend(data)
                 return number,addr
-        if bank>=30:
+        if bank>=30 or len(data)>data_capacity(bank):
             raise ValueError(("VRC7 PRG storage exhausted",len(data),[BANK-len(q) for q in self.pages],{b:0xe000-s-len(t) for b,(s,t) in self.tails.items()}))
         if bank==len(self.pages):self.pages.append(bytearray())
         pos=len(self.pages[bank])
@@ -679,12 +686,12 @@ def main():
     from gofer_actors import install_actors
     gofer_enemies=install_actors(atlas,data,db,palettes[0],[shared.get(p,p) for p in range(sequel_page,sequel_page+4)])
     from gofer_gear import pack as pack_gofer_gear
-    gofer_gear,gofer_labels,gofer_names=pack_gofer_gear(atlas,data,db,int(re.search(r'MENU_CHR = (\d+)',menu_table)[1]))
+    gofer_gear,gofer_labels,gofer_names,gofer_service_dir=pack_gofer_gear(atlas,data,db,int(re.search(r'MENU_CHR = (\d+)',menu_table)[1]))
     from gofer_fields import compile_courses
     gofer=compile_courses(atlas,data)
     gofer_captions,gofer_caption_ids,gofer_caption_dir=caption_cart(atlas,data,db,extra_captions(),gofer_fonts)
     gofer_directory=data.add(b''.join(f['address'] for f in gofer))
-    gofer_tables=f"GOFER_BANK = 35\nGOFER_DIR_BANK = {gofer_directory[0]}\nGOFER_DIR = {gofer_directory[1]}\n"
+    gofer_tables=f"GOFER_BANK = 35\nGOFER_AUX_BANK = 34\nGOFER_AUX_START = {GOFER_AUX_START}\nGOFER_DIR_BANK = {gofer_directory[0]}\nGOFER_DIR = {gofer_directory[1]}\n"
     from gofer_art import battle_program,native_actor_tables
     gofer_guards,gofer_guard_proof=battle_program(atlas,data,db)
     from gofer_score import compile_score
@@ -765,9 +772,16 @@ def main():
         (temp/"forge_tables.inc").write_text(menu_table,encoding="ascii")
         (temp/"actor_tables.inc").write_text(actor_tables,encoding="ascii")
         (temp/"briefing_tables.inc").write_text(brief_tables,encoding="ascii")
-        for name in ("gofer_music.asm","gofer_arms.asm","gofer_equipment.asm","gofer_prizes.asm","gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
+        for name in ("gofer_aux.asm","gofer_music.asm","gofer_arms.asm","gofer_equipment.asm","gofer_prizes.asm","gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
             shutil.copyfile(GAME/"src"/name,temp/name)
         modules=assemble("flight.asm","flight.bin",temp)
+        labels=labels_from_listing(temp/"flight.asm.lst")
+        first_aux=labels['gofer_aux_dispatch'];last_aux=labels['gofer_aux_end']
+        if not (first_aux==GOFER_AUX_START<last_aux<=0xe000 and len(data.pages[29])<=first_aux-0xc000):
+            raise ValueError(('RC-764 auxiliary PRG window',first_aux,last_aux,len(data.pages[29])))
+        size_aux=last_aux-first_aux
+        data.pages[29].extend(bytes([255])*(first_aux-0xc000-len(data.pages[29]))+modules[-size_aux:])
+        modules=modules[:-size_aux]
         bridge=assemble("start.asm","start.bin",temp)
         first,end_obj=min(shared),max(shared)+1
         (temp/'obj_registers.inc').write_text(f'OBJ_FIRST = {first}\nOBJ_END = {end_obj}\n'+
@@ -813,7 +827,6 @@ def main():
         fixed[-6:-4]=bytes.fromhex("47a0")
         prg=bytes(title)+modules[:2*BANK]+b"".join(bytes(b).ljust(BANK,b"\xff") for b in data.pages)
         prg+=modules[2*BANK:MODULE_BANKS*BANK]
-        labels=labels_from_listing(temp/"flight.asm.lst")
         prg=data.install_tails(prg,labels)
         size=1<<(len(prg)+BANK-1).bit_length()
         prg=prg.ljust(size-BANK,b"\xff")+fixed
@@ -878,6 +891,8 @@ def main():
         report["nemesis3_enemies"]=verify_actors(rom,labels)
         from gofer_audit import verify_gear
         report["nemesis3_equipment"]=verify_gear(rom,labels,gofer_labels,gofer_names)
+        from gofer_workshop import verify_workshop
+        report["nemesis3_equipment"]["workshop"]=verify_workshop(rom,gofer_service_dir,gofer_labels)
         report["nemesis3_ending"]=verify_ending(rom,labels,gofer_caption_ids,gofer_caption_dir)
         report["nemesis3_score"]=verify_score(rom,labels)
         report["nemesis3_cinema"]=verify_narrative(rom,labels,gofer_caption_ids,films,len(film_names),gofer_opening_proof)

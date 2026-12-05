@@ -93,6 +93,7 @@ def animated_stones(p,room,lut,features,stats,db):
                 far[(tile-128)*16:(tile-127)*16]=planes
             lookup.append(installed[planes])
     room['chr']=bytes(sheet);room['planet_upper']=bytes(far)
+    room['field_references']={name for band in lut for name in band}|set(lookup)
     grid=room['grid']
     cells=[[(x,y) for x in range(room['width']) for y,row in enumerate(grid) if row[x]==k] for k in range(175,179)]
     lo=min(x for group in cells for x,y in group);hi=max(x for group in cells for x,y in group)
