@@ -152,7 +152,8 @@ def native_actor_tables(db):
     out=db('gofer_gun',w.raw(0x7158,11))
     for i,key in ((1,'hp'),(2,'height'),(3,'width')):
         out+=db('gofer_actor_'+key,[0]+[w(0xa489+7*t+i) for t in range(1,75)])
-    out+=db('gofer_wing_y',w.raw(0x7442,8))+db('gofer_wing_direction',w.raw(0x743a,8))
+    out+=db('gofer_wing_y',w.raw(0x7442,8))+db('gofer_wing_drop',w.raw(0x743a,8))
+    out+=f'GOFER_VORTEX_COLUMN = {w.word(0x62ec)}\nGOFER_VORTEX_BEGIN = {w.word(0x85cf)}\n'
     out+=db('gofer_formation_time',w.raw(0x7088,4))
     types=[0,w(0x72b4),w(0x72f4),w(0x7331),w(0x7365),0,w(0x73c1),w(0x7418),w(0x73eb),0,w(0x7223),w(0x7279),w(0x72b4)]
     out+=db('gofer_loose_actor',types)+db('gofer_loose_delay',[0,112,4,144,10,1,6,48,64,1,1,96,112])

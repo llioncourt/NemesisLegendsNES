@@ -25,6 +25,8 @@ gofer_loose=$7394
 gofer_direction=$7395
 gofer_sun_count=$7396
 gofer_saved_input=$7397
+gofer_shot_dir=$7398
+gofer_restart_col=$7399
 gofer_piece_type=$73a0
 gofer_piece_x=$73b0
 gofer_piece_y=$73c0
@@ -36,6 +38,12 @@ gofer_map_bits=lat_inventory+8
 gofer_revisit=lat_inventory+9
 
 gofer_mount:
+ lda #31
+ bne gofer_pick_origin
+gofer_vortex_restart:
+ lda #GOFER_VORTEX_COLUMN
+gofer_pick_origin:
+ sta gofer_restart_col
  sei
  ldx #255
  txs
@@ -72,6 +80,7 @@ gofer_mount:
  stx gofer_rush
  stx gofer_gap
  stx gofer_direction
+ stx gofer_shot_dir
  stx gofer_sun_count
  stx gofer_fought
  stx gofer_batch
@@ -89,8 +98,11 @@ gofer_mount:
  sta gofer_on
  lda #22
  sta lat_field_rows
- lda #31
+ lda gofer_restart_col
  sta lat_scroll
+ sec
+ sbc #31
+ sta lat_x
  lda #64
  sta lat_shipx
  sta gofer_deadline
@@ -106,6 +118,17 @@ gofer_mount:
  dex
  bpl @weapons
  jsr gofer_install
+ lda room
+ cmp #35
+ bne @stage
+ lda lat_inventory+14
+ bmi @stage
+ ora #128
+ sta lat_inventory+14
+ lda #35
+ ldx #1
+ jmp gofer_between
+@stage:
  lda room
  sec
  sbc #34
@@ -168,6 +191,7 @@ gofer_mount:
  lda #240
  sta gofer_rush
 @art:
+ jsr gofer_art_load
  jsr gofer_sprite_regs
  jsr gofer_gate
  dw lat_prime
@@ -214,9 +238,31 @@ gofer_sprite_regs:
  sta $c010
  lda sequel_obj_registers+2
  sta $d000
- lda sequel_obj_registers+3
+ ldx lat_stage
+ lda gofer_obj_bank3-1,x
  sta $d010
  rts
+
+gofer_art_load:
+ ldx #74
+ lda #0
+@clear:
+ sta lat_nposes,x
+ dex
+ bpl @clear
+ ldx lat_stage
+ lda gofer_art_bank-1,x
+ sta gofer_bank
+ sta lat_chip
+ lda gofer_art_lo-1,x
+ sta lat_ptr
+ lda gofer_art_hi-1,x
+ sta lat_ptr+1
+ lda #<lat_shape_read
+ sta gofer_wr_ext+1
+ lda #>lat_shape_read
+ sta gofer_wr_ext+2
+ jmp gofer_wr_far
 
 ; Run an $8000/$A000 routine (or a previously selected data-bank procedure)
 ; and regain bank 35 even if the callee read other $C000 banks.
@@ -540,6 +586,18 @@ gofer_next_room:
  bne @computer
  jmp gofer_ending
 @computer:
+ cmp #3
+ bne @fourth
+ lda #38
+ ldx #2
+ jmp gofer_between
+@fourth:
+ cmp #4
+ bne @maps
+ lda #39
+ ldx #3
+ jmp gofer_between
+@maps:
  cmp #9
  beq @check_maps
  lda gofer_revisit
@@ -563,12 +621,14 @@ gofer_next_room:
  bne @missing
 @divert:
  lda gofer_planets,x
- jmp gofer_commit
+ ldx #5
+ jmp gofer_between
 @enough:
  lda #0
  sta gofer_revisit
  lda #44
- jmp gofer_commit
+ ldx #4
+ jmp gofer_between
 @next:
  lda room
  clc
@@ -833,6 +893,24 @@ gofer_spawn:
  lda #0
  sta lat_age,x
  sta lat_phase,x
+ sta lat_face,x
+ cpy #2
+ bne @ready
+ lda gofer_shot_dir
+ clc
+ adc #3
+ and #15
+ sta gofer_shot_dir
+ cmp #5
+ bcc @two
+ cmp #10
+ bcs @ready
+ inc lat_face,x
+ bne @ready
+@two:
+ inc lat_face,x
+ inc lat_face,x
+@ready:
  clc
  rts
 
@@ -918,7 +996,7 @@ gofer_waves:
  lda gofer_wave_clock
  and #7
  tax
- lda gofer_wing_direction,x
+ lda gofer_wing_drop,x
  sta gofer_iflags
  lda #6
  ldy #2
@@ -1166,7 +1244,9 @@ gofer_render:
 @objects:
  stx lat_actor
  lda lat_kind,x
- beq @next
+ bne @visible
+ jmp @next
+@visible:
  lda lat_ax,x
  sta obj_x
  lda lat_ay,x
@@ -1215,6 +1295,18 @@ gofer_render:
  adc #SECOND_TURRET
  jmp @pose
 @mobile:
+ ldy lat_kind,x
+ lda lat_nposes,y
+ beq @donor
+ jsr gofer_sat_frame
+ ldx lat_actor
+ ldy lat_kind,x
+ sty gofer_index
+ ldx gofer_index
+ jsr gofer_gate
+ dw lat_art_pose
+ jmp @next
+@donor:
  lda lat_age,x
  lsr a
  lsr a
@@ -1278,6 +1370,81 @@ gofer_render:
 @full:
  rts
 
+gofer_sat_frame:
+ cpy #6
+ bne @aim
+ lda lat_age,x
+ lsr a
+@cycle:
+ cmp #6
+ bcc @wing_color
+ sbc #6
+ bcs @cycle
+@wing_color:
+ ldy gofer_kind_flags,x
+ beq @wing_done
+ clc
+ adc #6
+@wing_done:
+ rts
+@aim:
+ cpy #43
+ bne @vertical
+ lda lat_shipy
+ sec
+ sbc #8
+ bcs @lower
+ lda #0
+@lower:
+ cmp lat_ay,x
+ bcs @zero
+ clc
+ adc #16
+ cmp lat_ay,x
+ bcs @one
+ lda #2
+ rts
+@vertical:
+ cpy #48
+ bne @side
+ lda lat_anchor,x
+ cmp #80
+ lda #0
+ bcs @high
+ lda #2
+@high:
+ sta gofer_index
+ lda lat_anim
+ lsr a
+ lsr a
+ lsr a
+ and #1
+ ora gofer_index
+ rts
+@side:
+ cpy #10
+ bne @shot
+ lda lat_anchor,x
+ cmp #80
+ bcc @zero
+@one:
+ lda #1
+ rts
+@shot:
+ cpy #2
+ bne @zero
+ ldy lat_phase,x
+ lda gofer_stone_color,y
+ clc
+ adc lat_face,x
+ rts
+
+@zero:
+ lda #0
+ rts
+gofer_stone_color:
+ db 0,3,6
+
 gofer_clocks=$75b0
 gofer_wave_slot=$75c0
 
@@ -1336,6 +1503,41 @@ gofer_loose_step:
 
 gofer_enemy_move:
  ldy lat_kind,x
+ cpy #6
+ bne @ordinary
+ lda #GOFER_WING_EARLY
+ ldy lat_scroll+1
+ bne @fast
+ ldy lat_scroll
+ cpy #GOFER_WING_CHANGE
+ bcc @wing
+@fast:
+ lda #GOFER_WING_LATE
+@wing:
+ sta gofer_index
+ lda lat_ax,x
+ sec
+ sbc gofer_index
+ bcc @out
+ sta lat_ax,x
+ lda lat_age,x
+ and #31
+ tay
+ lda gofer_wing_curve,y
+ clc
+ adc lat_anchor,x
+ sta lat_ay,x
+ rts
+@ordinary:
+ cpy #2
+ bne @direction
+ inc lat_phase,x
+ lda lat_phase,x
+ cmp #3
+ bcc @direction
+ lda #0
+ sta lat_phase,x
+@direction:
  lda lat_ax,x
  cpy #$0a
  bne @left
@@ -1350,8 +1552,6 @@ gofer_enemy_move:
  bcc @out
  sta lat_ax,x
 @height:
- cpy #6
- beq @wing
  cpy #2
  beq @straight
  cpy #$13
@@ -1365,15 +1565,6 @@ gofer_enemy_move:
  clc
  adc lat_anchor,x
  sta lat_ay,x
- rts
-@wing:
- lda lat_age,x
- and #3
- bne @straight
- lda gofer_kind_flags,x
- and #1
- beq @rise
- inc lat_ay,x
  rts
 @rise:
  dec lat_ay,x
@@ -1409,28 +1600,35 @@ gofer_pieces:
  cmp #3
  bne @move
  lda lat_scroll+1
- beq @move
- lda lat_scroll
- cmp #128
+ cmp #>GOFER_VORTEX_BEGIN
  bcc @move
+ bne @eligible
+ lda lat_scroll
+ cmp #<GOFER_VORTEX_BEGIN
+ bcc @move
+@eligible:
  lda gofer_piece_flags,x
  bne @move
- lda lat_shipx
- sec
- sbc gofer_piece_x,x
- sec
- sbc #26
- cmp #14
+ lda gofer_piece_x,x
+ cmp #224
  bcs @move
  lda lat_shipy
- sec
- sbc gofer_piece_y,x
  clc
  adc #4
- cmp #16
+ sta gofer_index
+ lda gofer_piece_y,x
+ ldy #6
+ jsr gofer_vortex_inside
  bcs @move
- lda room                     ; p01:62E8 reloads this stage after the vortex
- jmp gofer_commit
+ lda lat_shipx
+ clc
+ adc #2
+ sta gofer_index
+ lda gofer_piece_x,x
+ ldy #8
+ jsr gofer_vortex_inside
+ bcs @move
+ jmp gofer_vortex_restart
 @move:
  lda lat_motion
  beq @skip
@@ -1446,11 +1644,30 @@ gofer_pieces:
  bpl @next
  rts
 
+; A = top/left of the 56px tile, Y = positive-side tolerance.
+gofer_vortex_inside:
+ clc
+ adc #28
+ sec
+ sbc gofer_index
+ bcs @positive
+ eor #255
+ clc
+ adc #1
+ cmp #8
+ rts
+@positive:
+ sty gofer_index
+ cmp gofer_index
+ rts
+
 gofer_narrator=$7618
 gofer_caption_ptr=$7619
 gofer_caption_ticks=$761c
 gofer_caption_bytes=$762a
 gofer_caption_clock=$7624
+gofer_cut_id=$761e
+gofer_destination=$761f
 gofer_end_extra=$7625
 gofer_picture_src=$7626
 
@@ -1458,12 +1675,29 @@ gofer_preview:
  sei
  ldx #255
  txs
+ cmp #2
+ bcs @other
  sta gofer_end_extra
+ lda #0
+ beq @select
+@other:
+ sec
+ sbc #1
+@select:
+ sta gofer_cut_id
  jsr gofer_install
  lda #1
  sta gofer_on
  jmp gofer_final_film
+gofer_between:
+ sta gofer_destination
+ stx gofer_cut_id
+ jmp gofer_final_film
 gofer_ending:
+ lda #0
+ sta gofer_cut_id
+ lda #255
+ sta gofer_destination
  lda lat_taken+1
  and #8
  sta gofer_end_extra
@@ -1472,18 +1706,45 @@ gofer_final_film:
  jsr gofer_quiet
  lda #255
  sta gs_song
+ sta lat_film_id
+ sta lat_film_reveal
+ ldx #0
+@hide:
+ sta $200,x
+ inx
+ bne @hide
+ lda #0
+ sta $2003
  lda #2
+ sta $4014
  sta lat_film_mode
  ldx #0
  lda cin_japanese
  bne @language
  inx
 @language:
+ lda gofer_cut_id
+ beq @final
+ sec
+ sbc #1
+ asl a
+ sta gofer_index
+ txa
+ ora gofer_index
+ tax
+ lda gofer_cut_bank,x
+ sta gofer_narrator
+ lda gofer_cut_lo,x
+ sta gofer_caption_ptr
+ lda gofer_cut_hi,x
+ jmp @high
+@final:
  lda gofer_end_bank,x
  sta gofer_narrator
  lda gofer_end_lo,x
  sta gofer_caption_ptr
  lda gofer_end_hi,x
+@high:
  sta gofer_caption_ptr+1
 @cue:
  lda gofer_caption_ptr
@@ -1500,7 +1761,9 @@ gofer_final_film:
  jsr fixed_far_copy
  lda gofer_caption_bytes
  cmp #255
- beq @exit
+ bne @advance
+ jmp @exit
+@advance:
  clc
  lda gofer_caption_ptr
  adc #5
@@ -1509,6 +1772,7 @@ gofer_final_film:
  inc gofer_caption_ptr+1
 @filter:
  lda gofer_caption_bytes+1
+ and #1
  beq @screen
  lda gofer_end_extra
  beq @cue
@@ -1517,6 +1781,22 @@ gofer_final_film:
  sta gofer_caption_ticks
  lda gofer_caption_bytes+3
  sta gofer_caption_ticks+1
+ lda gofer_caption_bytes+1
+ bpl @text
+ lda #1
+ sta lat_film_mode
+ lda gofer_caption_bytes
+ ldx #8
+ jsr gofer_gate
+ dw lat_film_show
+ lda lat_frames
+ sta gofer_caption_clock
+ jmp @wait
+@text:
+ lda #2
+ sta lat_film_mode
+ lda #255
+ sta lat_film_id
  lda gofer_caption_bytes
  jsr gofer_caption
 @wait:
@@ -1532,7 +1812,13 @@ gofer_final_film:
  jsr gofer_gate
  dw lat_poll_pad
  ldx cin_preview
+ bne @theater_keys
+ and #$10
  beq @time
+ lda gofer_cut_id
+ bne @exit
+ jmp @time
+@theater_keys:
  and #$50
  beq @time
  and #$40
@@ -1551,13 +1837,20 @@ gofer_final_film:
 @exit:
  jsr blank_field
  lda #0
- sta gofer_on
  sta lat_film_mode
  lda cin_preview
- beq @title
+ beq @campaign
+ lda #0
+ sta gofer_on
  jmp latis_next_preview
-@title:
- lda #1
+@campaign:
+ lda gofer_destination
+ cmp #255
+ beq @final_save
+ jmp gofer_commit
+@final_save:
+ lda lat_inventory+14
+ ora #1
  sta lat_inventory+14
  lda #255
  jmp gofer_commit
@@ -1565,15 +1858,21 @@ gofer_final_film:
 gofer_caption:
  sta gofer_index
  jsr blank_field
+ lda #0
+ sta brief_ptr+1
  lda gofer_index
  asl a
+ rol brief_ptr+1
  clc
  adc gofer_index
+ bcc @ptr
+ inc brief_ptr+1
+@ptr:
  clc
  adc #<GOFER_CAP_DIR
  sta brief_ptr
- lda #>GOFER_CAP_DIR
- adc #0
+ lda brief_ptr+1
+ adc #>GOFER_CAP_DIR
  sta brief_ptr+1
  lda #<gofer_picture_src
  sta brief_patch_ptr

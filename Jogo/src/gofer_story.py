@@ -126,3 +126,86 @@ def caption_cart(atlas,storage,db,additional=()):
         show.append(far(bytes(packet)+b'\xff'))
     for i,n in enumerate(('bank','lo','hi')):out+=db('gofer_end_'+n,[r[i] for r in show])
     return out,ids,tuple(struct.unpack('<BH',refs))
+
+@lru_cache(None)
+def cut_sequences():
+    from extract_nemesis3_msx import BANKS_26
+    src=source();w=src.win(BANKS_26)
+    def list_at(p):
+        entries=[]
+        while w(p)!=255:
+            entries.append((w(p),w(p+1),w.word(p+2)));p+=4
+        return entries
+    def branch(pc):
+        if w(pc)!=0x21 or w.raw(pc+3,3)!=bytes.fromhex('cd2a61'):
+            raise ValueError(('RC-764 narrative dispatch',hex(pc)))
+        return list_at(w.word(pc+1))
+    if w(0x6114)!=0x21:raise ValueError('RC-764 introduction')
+    table=w.word(0x6115)
+    opening=[list_at(w.word(table+2*n)) for n in range(7)]
+    return opening,[branch(0x819f),branch(0x83a9),branch(0x7f2f)+branch(0x7f43),branch(0x7f28)+branch(0x7fae)]
+
+
+def extra_captions():
+    opening,computer=cut_sequences()
+    return {n for cut in opening+computer for ja,en,_ in cut for n in (ja,en)}
+
+
+def narrative_cues(storage,db,ids,picture_start):
+    import struct
+    opening,computer=cut_sequences()
+    programs=[]
+    for chapter in range(5):
+        for language in range(2):
+            cues=bytearray()
+            def group(rows,tune):
+                for ja,en,ticks in rows:
+                    cues.extend(struct.pack('<BBHB',ids.index((ja,en)[language]),0,ticks,tune))
+            if chapter==0:
+                group(opening[0],0x4a)
+                for i,fr in enumerate(illustrations()):
+                    cues.extend(struct.pack('<BBHB',picture_start+i,128,fr['ticks'],0x3e))
+                for rows in opening[1:]:group(rows,0x3e)
+            else:group(computer[chapter-1],0x3f)
+            p,a=storage.add(bytes(cues)+b'\xff');programs.append((p,a&255,a>>8))
+    out=''
+    for j,n in enumerate(('bank','lo','hi')):out+=db('gofer_cut_'+n,[r[j] for r in programs])
+    return out
+
+
+def opening_pictures(atlas,storage):
+    from flight_briefing import pack_panel
+    from gofer_tiles import NativePictures
+    from assets import encode_background
+    import struct
+    ink=NativePictures(atlas);cache={};entries=[];proof=[]
+    def far(s):
+        if s not in cache:cache[s]=struct.pack('<BH',*storage.add(s))
+        return cache[s]
+    frames=illustrations()
+    reserve=sum(map(len,atlas.free))//(len(frames)+7)
+    for frame in frames:
+        im=frame['image'];grid,attrs,sheet,pal=encode_background(im,max_tiles=None)
+        decks=[];dest=np.zeros((30,32),np.uint8);touch=0
+        occupied=[i for i in range(8) if np.any(grid[3*i:3*i+3])]
+        for band in range(8):
+            sl=slice(3*band,3*band+3);rows=grid[sl]
+            alloc=0
+            if band in occupied:
+                index=occupied.index(band)
+                alloc=reserve//len(occupied)+(index<reserve%len(occupied))
+            mapped,regs,delta=ink.band(rows,sheet,alloc)
+            dest[2+3*band:5+3*band]=mapped;decks.extend(regs);touch+=delta
+            if band in (0,7):
+                black=next((i*64+j for i,p in enumerate(regs) for j,t in enumerate(atlas.pages[p])
+                            if not any(t) and j not in atlas.free[p]),None)
+                if black is None:raise ValueError(('RC-764 cinema backdrop',frame['id']))
+                if band==0:dest[:2]=black
+                else:dest[26:]=black
+        flags=np.zeros((16,16),np.uint8);flags[1:13]=attrs
+        attributes=(flags[::2,::2]+4*flags[::2,1::2]+16*flags[1::2,::2]+64*flags[1::2,1::2]).tobytes()
+        screen=dest.tobytes()+attributes+pal
+        entries.append(far(pack_panel(screen))+far(bytes(decks)))
+        proof.append(dict(id=frame['id'],source_names=frame['source_names'],source_graphics=frame['source_graphics'],
+                          ticks=frame['ticks'],viewport=frame['viewport'],changed_palette_indices=touch))
+    return b''.join(entries),proof

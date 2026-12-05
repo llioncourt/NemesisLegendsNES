@@ -119,7 +119,8 @@ def verify_ending(rom,labels,ids,directory):
                 if pattern(name)!=wanted:raise ValueError(('Caption glyph',n,letter))
                 glyphs.add(wanted);painted+=1
             pos+=size
-    return dict(cards=len(ids),source_tables=len(expected_groups),language_cues=events,
+    used={c for _,group in expected_groups for ja,en,_ in group for c in (ja,en)}
+    return dict(cards=len(used),font_catalogue_cards=len(ids),source_tables=len(expected_groups),language_cues=events,
                 distinct_glyphs=len(glyphs),checked_glyph_placements=painted,secret=11)
 
 def verify_score(rom,labels):
@@ -173,3 +174,121 @@ def verify_score(rom,labels):
             keys=[read(35,labels['gofer_tune_'+k]+j,1)[0] for k in ('request','lo','hi')]
             if (keys[0],keys[1]+256*keys[2])!=(request,column):raise ValueError(('Music cue',stage,j))
     return results
+
+def verify_narrative(rom,labels,ids,film_root,first,expected):
+    from flight_briefing import read_panel
+    from assets import encode_background
+    from gofer_story import illustrations,cut_sequences
+    from gofer_tiles import unpack
+    def read(b,a,n):
+        if not (0<=b<64 and 0xc000<=a<=0xe000-n):raise ValueError(('Narrative address',b,a,n))
+        off=16+8192*b+(a&8191)
+        return rom[off:off+n]
+    def far(s):return struct.unpack('<BH',s)
+    cells=np.frombuffer(rom[16+rom[4]*16384:],np.uint8).reshape(256,64,16)
+    screens=illustrations();original_open,computer=cut_sequences()
+    scenes=[]
+    for index,fr in enumerate(screens):
+        root=read(film_root[0],film_root[1]+6*(index+first),6)
+        screen=read_panel(read,*far(root[:3]));banks=read(*far(root[3:]),32)
+        grid,attrs,sheet,inks=encode_background(fr['image'],max_tiles=None)
+        if screen[-16:]!=inks:raise ValueError(('RC-764 chronicle palette',index+1))
+        nt=np.frombuffer(screen[:960],np.uint8).reshape(30,32)
+        quad=np.frombuffer(screen[960:1024],np.uint8).reshape(8,8)
+        real_attrs=np.zeros((16,16),np.uint8)
+        for n in range(4):real_attrs[n//2::2,n%2::2]=(quad>>(n*2))&3
+        if not np.array_equal(real_attrs[1:13],attrs):raise ValueError(('RC-764 chronicle attributes',index+1))
+        changed=0
+        for b in range(8):
+            y=3*b;deck=np.frombuffer(banks[b*4:b*4+4],np.uint8)
+            names=nt[y+2:y+5];physical=cells[deck[names//64],names%64].reshape(-1,16)
+            source_image=np.frombuffer(sheet,np.uint8).reshape(-1,16)[grid[y:y+3]].reshape(-1,16)
+            changed+=int(np.count_nonzero(unpack(physical)!=unpack(source_image)))
+        if changed!=expected[index]['changed_palette_indices']:raise ValueError(('RC-764 chronicle CHR',index+1))
+        scenes.append(dict(expected[index],texels=256*192))
+    cue_counts=[]
+    for cut in range(5):
+        for language in range(2):
+            k=cut*2+language
+            p=bytes(read(35,labels['gofer_cut_'+s]+k,1)[0] for s in ('bank','lo','hi'));b,pc=far(p)
+            def captions(rows,tune):
+                return [(ids.index(r[language]),0,r[2],tune) for r in rows]
+            if cut==0:
+                wanted=captions(original_open[0],0x4a)
+                wanted+=[(first+i,128,r['ticks'],0x3e) for i,r in enumerate(screens)]
+                for r in original_open[1:]:wanted.extend(captions(r,0x3e))
+            else:wanted=captions(computer[cut-1],0x3f)
+            got=list(struct.iter_unpack('<BBHB',read(b,pc,5*len(wanted))))
+            if got!=wanted or read(b,pc+len(wanted)*5,1)!=b'\xff':
+                raise ValueError(('Chronicle or computer cue sequence',cut,language))
+            cue_counts.append(len(got))
+    return dict(intro_scenes=scenes,cues_per_language=cue_counts,caption_cards=len(ids))
+
+
+def verify_actors(rom,labels):
+    """Read the banked NES OAM records and undo OAM reflection at the pixel level."""
+    from assets import RGB
+    from extract_nemesis3_msx import PAL
+    from gofer_actors import actor_frames
+
+    def read(bank,pc,n):
+        start=16+bank*8192+(pc&8191)
+        if pc<0x8000 or (pc&8191)+n>8192:raise ValueError(('OBJ pointer',bank,pc,n))
+        return rom[start:start+n]
+    def item(label,i):
+        return read(35,labels[label]+i,1)[0]
+    def signed(n):
+        return n-256 if n>127 else n
+    base=16+16384*rom[4]
+    fixed=list(read(3,labels['sequel_obj_registers'],3))
+    palette=read(3,labels['sprite_palettes'],16)
+    original=source();report=[]
+    for stage in range(1,12):
+        i=stage-1
+        regs=fixed+[item('gofer_obj_bank3',i)]
+        bank=item('gofer_art_bank',i)
+        pc=item('gofer_art_lo',i)+256*item('gofer_art_hi',i)
+        count=read(bank,pc,1)[0];pc+=1
+        kinds=list(struct.iter_unpack('BBB',read(bank,pc,3*count)));pc+=3*count
+        total=read(bank,pc,1)[0];pc+=1
+        poses=[p for (p,) in struct.iter_unpack('<H',read(bank,pc,2*total))]
+        source_sets=actor_frames(stage);sprite=original.sprites(stage)
+        if [k for k,_,_ in kinds]!=sorted(source_sets):raise ValueError(('OBJ classes',stage))
+        cells=0;pixels=0;first=0
+        for kind,offset,size in kinds:
+            if offset!=first or size!=len(source_sets[kind]):raise ValueError(('OBJ repertoire',stage,kind))
+            first+=size
+            for addr,pose in zip(poses[offset:offset+size],source_sets[kind],strict=True):
+                parts=read(bank,addr,1)[0]
+                pieces=iter(struct.iter_unpack('BBBB',read(bank,addr+1,4*parts)))
+                for dx,dy,pattern,msx_color in pose:
+                    target=np.array(PAL[msx_color&15],dtype=int)
+                    def cost(index):
+                        delta=np.asarray(RGB[palette[index]],dtype=int)-target
+                        return int((delta*delta*np.array([3,5,2])).sum())
+                    selected=min((v for v in range(16) if v%4),key=cost)
+                    for side in range(2):
+                        rows=sprite[8*pattern+side*16:8*pattern+side*16+16]
+                        if not any(rows):continue
+                        y,tile,attr,x=next(pieces)
+                        if (signed(x),signed(y))!=(dx+side*8,dy) or not tile&1:
+                            raise ValueError(('OBJ position or pattern table',stage,kind,pattern))
+                        tile0=(tile&63)&~1
+                        pos=base+regs[tile//64]*1024+tile0*16
+                        hardware=rom[pos:pos+32]
+                        for h,row in enumerate(rows):
+                            v=15-h if attr&128 else h
+                            top=16*(v//8)+v%8
+                            for col in range(8):
+                                bit=col if attr&64 else 7-col
+                                index=(hardware[top]>>bit&1)+2*(hardware[top+8]>>bit&1)
+                                opaque=bool(row&(128>>col))
+                                if bool(index)!=opaque or opaque and palette[4*(attr&3)+index]!=palette[selected]:
+                                    raise ValueError(('OBJ PPU pixels',stage,kind,pattern,h,col))
+                                pixels+=opaque
+                        cells+=1
+                if next(pieces,None) is not None:raise ValueError(('Unexpected OBJ cell',stage,kind))
+        if first!=total:raise ValueError(('OBJ dangling pose',stage))
+        report.append(dict(stage=stage,source_types=sorted(source_sets),poses=total,
+                           nes_cells=cells,checked_opaque_pixels=pixels,chr_pages=regs))
+    return report

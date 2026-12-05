@@ -126,29 +126,26 @@ def compile_courses(atlas,storage):
         grid,attrs,sheet,palette=encode_background(f.image,max_tiles=None)
         mapped=np.empty_like(grid,dtype=np.uint8)
         decks=[None]*6
-        for band in range(3):
-            rows=grid[8*band:8*band+8]
+        for band in range(6):
+            rows=grid[4*band:4*band+4]
             ids=sorted(set(map(int,rows.flat))|{0})
             patterns=[sheet[16*n:16*n+16] for n in ids]
             material.append((stage,band,ids,patterns))
         fields[stage]=dict(source=f,grid=grid,attributes=attrs,sheet=sheet,palette=palette,
                            mapped=mapped,regs=decks)
-    # Place the largest eight-row banks before fitting small fields into their
-    # remaining slots. Raster changes at rows eight and sixteen are independent.
+    # Each four-row band has its own mapper IRQ. Allocate the densest
+    # hardware windows first, independently of their adjacency in the map.
     for stage,band,ids,patterns in sorted(material,key=lambda q:-len(q[-1])):
         field=fields[stage]
-        placed=atlas.assign(patterns)
-        for half in range(2):
-            rows=slice(8*band+4*half,8*band+4*half+4)
-            codes=sorted(set(map(int,field['grid'][rows].flat))|{0})
-            pats=[field['sheet'][16*i:16*i+16] for i in codes]
-            use=placed or atlas.assign(pats)
-            if use is None:raise ValueError(('RC-764 field CHR',stage,band,half,len(pats),sum(map(len,atlas.free))))
-            regs,lut=use
-            field['regs'][2*band+half]=regs
-            trans=np.zeros(int(field['grid'].max())+1,np.uint8)
-            for name,raw in zip(codes,pats):trans[name]=lut[raw]
-            field['mapped'][rows]=trans[field['grid'][rows]]
+        placement=atlas.assign(patterns)
+        if placement is None:
+            raise ValueError(('RC-764 field CHR',stage,band,len(patterns),sum(map(len,atlas.free))))
+        regs,lut=placement
+        field['regs'][band]=regs
+        rows=slice(4*band,4*band+4)
+        trans=np.zeros(int(field['grid'].max())+1,np.uint8)
+        for name,raw in zip(ids,patterns):trans[name]=lut[raw]
+        field['mapped'][rows]=trans[field['grid'][rows]]
     for f in fields.values():
         src=f['source'];stage=src.number;regs=f['regs']
         blocks,strips,sb,upper,dictionary=store_grid(f['mapped'],f['attributes'],src.walls,storage)

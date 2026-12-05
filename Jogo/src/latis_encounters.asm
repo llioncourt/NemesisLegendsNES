@@ -56,8 +56,10 @@ lat_load_art:
  sta lat_ptr
  lda lat_art_hi-1,x
  sta lat_ptr+1
+lat_shape_read:
  ldy #0
  lda (lat_ptr),y
+ beq @empty_set
  sta lat_scratch
  iny
 @entry:
@@ -86,6 +88,7 @@ lat_load_art:
  inx
  dec lat_scratch
  bne @frames
+@empty_set:
  rts
 
 lat_art_pose:

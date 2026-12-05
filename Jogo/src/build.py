@@ -84,11 +84,12 @@ class BankData:
         # Once the 35 data windows are occupied, use the explicitly reserved
         # tails of switchable modules. The assembler checks each boundary.
         self.tails = {bank:(start,bytearray()) for bank,start in
-                      ((35,0xdc00),(38,0xdda0),(40,0xdf00),(41,0xdf80),(44,0xde00),(58,0xdf00),(61,0xdd80),
-                       (37,0xca00),(42,0xd900),(45,0xd480),(59,0xda00),(46,0xdd00),(47,0xd900),(48,0xce00),
-                       (49,0xce00),(50,0xce00),(51,0xce00),(52,0xd900),
-                       (53,0xd800),(54,0xd600),(55,0xdd80),(56,0xdff0),
-                       (57,0xd680),(60,0xd600))}
+                      ((35,0xd980),(37,0xc930),(38,0xdd30),(40,0xdeb0),(41,0xdf40),
+                       (42,0xd740),(44,0xddd0),(45,0xd410),(46,0xdbd0),
+                       (47,0xd610),(48,0xcb10),(49,0xcb10),(50,0xcb10),
+                       (51,0xcb10),(52,0xd610),(53,0xd790),(54,0xd5d0),
+                       (55,0xdb10),(56,0xde60),(57,0xd620),(58,0xdec0),
+                       (59,0xd9f0),(60,0xd560),(61,0xdd00))}
     def add(self, data):
         if len(data)>BANK:
             raise ValueError("Object crosses an 8 KiB PRG window")
@@ -655,10 +656,12 @@ def main():
     from latis_art import arenas as latis_arenas
     latis_arena_tables, latis_bosses=latis_arenas(atlas,data,db)
     from latis_story import film_cart, story_screens, film_cues
-    film_directory,film_names,film_proof=film_cart(atlas,data,db,story_screens())
+    film_directory,film_names,film_proof,latis_pictures=film_cart(atlas,data,db,story_screens())
     latis_tables+=latis_arena_tables+film_directory+film_cues(film_names,data,db)
-    from gofer_story import caption_cart
-    gofer_captions,gofer_caption_ids,gofer_caption_dir=caption_cart(atlas,data,db)
+    from gofer_story import caption_cart,extra_captions,narrative_cues,opening_pictures
+    gofer_captions,gofer_caption_ids,gofer_caption_dir=caption_cart(atlas,data,db,extra_captions())
+    from gofer_actors import install_actors
+    gofer_enemies=install_actors(atlas,data,db,palettes[0],[shared.get(p,p) for p in range(sequel_page,sequel_page+4)])
     from gofer_fields import compile_courses
     gofer=compile_courses(atlas,data)
     gofer_directory=data.add(b''.join(f['address'] for f in gofer))
@@ -667,7 +670,11 @@ def main():
     gofer_guards,gofer_guard_proof=battle_program(atlas,data,db)
     from gofer_score import compile_score
     gofer_score,gofer_song_material=compile_score(data,db)
-    gofer_tables+=gofer_guards+native_actor_tables(db)+gofer_captions+gofer_score
+    gofer_pictures,gofer_opening_proof=opening_pictures(atlas,data)
+    films=data.add(latis_pictures+gofer_pictures)
+    latis_tables+=f'LAT_PICTURE_BANK = {films[0]}\nLAT_PICTURE_DIRECTORY = {films[1]}\n'
+    gofer_tables+=gofer_guards+gofer_enemies+native_actor_tables(db)+gofer_captions+gofer_score
+    gofer_tables+=narrative_cues(data,db,gofer_caption_ids,len(film_names))
     menu_table+=menu_screens(db,logo)+escape_picture(db,rooms[7],256+fortress_meta["fort_stop"][0])
     cinema_tables+=db('cin_msx_stage',[r['native_stage'] for r in next_worlds])
     p5_data+=db('home_world',[r['native_stage'] for r in next_worlds])
@@ -848,9 +855,11 @@ def main():
         report["salamander"]=verify_latis(rom,labels,latis,latis_bosses,film_names,film_proof)
         from gofer_audit import verify as verify_gofer
         report["nemesis3_fields"]=verify_gofer(rom,gofer_directory,gofer)
-        from gofer_audit import verify_ending,verify_score
+        from gofer_audit import verify_ending,verify_score,verify_narrative,verify_actors
+        report["nemesis3_enemies"]=verify_actors(rom,labels)
         report["nemesis3_ending"]=verify_ending(rom,labels,gofer_caption_ids,gofer_caption_dir)
         report["nemesis3_score"]=verify_score(rom,labels)
+        report["nemesis3_cinema"]=verify_narrative(rom,labels,gofer_caption_ids,films,len(film_names),gofer_opening_proof)
         report["nemesis2_homeworld"]=verify_homeworld(rom,labels,rooms[27],report["nemesis2_cutscenes"])
         report["stage8_audit"]=verify_eighth(rom,labels,5+len(data.pages))
         for name,content in [("Nemesis_Legends_VRC7_N8.nes",rom),("verificacao.json",json.dumps(report,ensure_ascii=False,indent=2).encode("utf-8"))]:

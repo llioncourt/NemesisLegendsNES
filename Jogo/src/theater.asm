@@ -11,7 +11,7 @@ theater_displayed_oam=$6c1c
 theater_displayed_chr=$6c1d
 theater_campaign_audio=$6c20
 theater_saved_debris=forge_values ; never used for UI fields until the show has closed
-THEATER_COUNT=43
+THEATER_COUNT=48
 
 theater_solo:
  db 0,0,0,1,2,4,5,6,21,23,20
@@ -20,14 +20,14 @@ theater_reel:
  db 4,4,4,4,4,4,4,4,4,4,4,4,4,4
  db 2,2,2,2,2,2
  db 2,2,2,2,2,2,2,2,2,2,2
- db 5,5,5,5,6,6
+ db 5,5,5,5,6,6,6,6,6,6,6
 theater_argument:
  db 0,10,0,CIN_INTRO_JP,CIN_PILOT,11
  db 0,1,2,3,4,5,6,7,8,9,10,11,12,13
  db CIN_CRYSTAL,CIN_RETURN_EN,CIN_RETURN_JP,CIN_ENDING_EN,CIN_ENDING_JP,CIN_AFTERWORD
  db CIN_LATIS_OPENING,CIN_LATIS_1,CIN_LATIS_2,CIN_LATIS_3,CIN_LATIS_4,CIN_LATIS_5,CIN_LATIS_6,CIN_LATIS_7
  db CIN_LATIS_3_JP,CIN_LATIS_4_JP,CIN_LATIS_5_JP
- db 0,1,2,3,0,1
+ db 0,1,2,3,2,3,4,5,6,0,1
 theater_entry_lo:
  db <theater_escape,<theater_brief,<cin_begin_bridge,<cin_launch_bridge,<theater_capture,<latis_preview_bridge,<gofer_preview_bridge
 theater_entry_hi:

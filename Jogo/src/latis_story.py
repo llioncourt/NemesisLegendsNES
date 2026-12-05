@@ -170,10 +170,8 @@ def film_cart(atlas,storage,db,scenes):
         clips.append(name)
         proof.append((screen,[banks[i:i+4] for i in range(0,32,4)],im))
     binary=bytearray(v for row in pages for v in row)
-    bank,ptr=storage.add(binary)
-    text=f'LAT_PICTURE_BANK = {bank}\nLAT_PICTURE_DIRECTORY = {ptr}\n'
-    text+=''.join(f'LAT_PIC_{key.upper()} = {i}\n' for i,key in enumerate(clips))
-    return text,clips,proof
+    text=''.join(f'LAT_PIC_{key.upper()} = {i}\n' for i,key in enumerate(clips))
+    return text,clips,proof,bytes(binary)
 
 
 def film_cues(names,storage,db):
