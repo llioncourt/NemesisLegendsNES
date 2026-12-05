@@ -155,6 +155,14 @@ def native_actor_tables(db):
     out+=db('gofer_wing_y',w.raw(0x7442,8))+db('gofer_wing_drop',w.raw(0x743a,8))
     out+=f'GOFER_VORTEX_COLUMN = {w.word(0x62ec)}\nGOFER_VORTEX_BEGIN = {w.word(0x85cf)}\n'
     out+=db('gofer_formation_time',w.raw(0x7088,4))
+    out+=f'GOFER_GROUP_SIZE = {w(0x7066)}\nGOFER_METER_SIZE = {w(0x6a07)-1}\n'
+    logic=source().win((1,2,3))
+    timings=[logic(0x8fd4)]+[logic(logic.word(0x9006)+3*i) for i in range(1,logic(0x9000))]
+    out+=f'GOFER_EXPLOSION_TICKS = {sum(timings)}\n'
+    immune={logic(a) for a in (0x6a49,0x6a4d,0x6a51,0x6a55,0x6a59)}
+    for pos in (0x6a3a,0x6a41):
+        immune.update(range(logic(pos+1),logic(pos+1)+logic(pos+3)))
+    out+=db('gofer_blue_target',[int(i not in immune) for i in range(75)])
     types=[0,w(0x72b4),w(0x72f4),w(0x7331),w(0x7365),0,w(0x73c1),w(0x7418),w(0x73eb),0,w(0x7223),w(0x7279),w(0x72b4)]
     out+=db('gofer_loose_actor',types)+db('gofer_loose_delay',[0,112,4,144,10,1,6,48,64,1,1,96,112])
     out+=db('gofer_opening_y',w.raw(0x73c5,8))+db('gofer_sweep_y',w.raw(0x72d3,8))

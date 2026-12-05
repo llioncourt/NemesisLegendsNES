@@ -89,6 +89,67 @@ gofer_commit:
 
  pad $a047,$ff
  jmp lat_nmi
+
+; The Gofer footer lives in the other CIRAM page. Do its two name runs in
+; a quiet VBlank and publish the four pattern registers at the footer IRQ.
+gofer_hud_upload:
+ lda gofer_hud_pending
+ beq @done
+ lda lat_count
+ ora lat_arena_pending
+ bne @done
+ lda #$83
+ sta $e000
+ bit $2002
+ lda #$20
+ sta $2006
+ lda #$48
+ sta $2006
+ ldx #0
+@meter:
+ lda gofer_hud_buttons,x
+ sta $2007
+ inx
+ cpx #16
+ bcc @meter
+ lda #$20
+ sta $2006
+ lda #$87
+ sta $2006
+ ldx #0
+@label:
+ lda gofer_hud_text,x
+ sta $2007
+ inx
+ cpx #18
+ bcc @label
+ lda #$82
+ sta $e000
+ lda #0
+ sta gofer_hud_pending
+@done:
+ rts
+gofer_hud_banks:
+ lda gofer_footer_regs
+ sta $a000
+ lda gofer_footer_regs+1
+ sta $a010
+ lda gofer_footer_regs+2
+ sta $b000
+ lda gofer_footer_regs+3
+ sta $b010
+ rts
+lat_pilot_shape:
+ ldy lat_pilot
+ lda lat_pshield,y
+ beq @body
+ lda pose
+ clc
+ adc #8
+ jmp lat_ship_pose
+@body:
+ lda pose
+ jmp lat_ship_pose
  pad $a0ca,$ff
  jmp lat_irq
 
@@ -304,6 +365,8 @@ lat_clear_nt:
  rts
 
 lat_meter:
+ lda gofer_on
+ bne @footer_attrs
  lda #$20
  sta $2006
  lda #$44
@@ -315,12 +378,17 @@ lat_meter:
  inx
  cpx #24
  bcc @slot
+@footer_attrs:
  lda #$23
  sta $2006
  lda #$c0
  sta $2006
- lda #255
  ldx #8
+ lda gofer_on
+ beq @ink
+ ldx #16
+@ink:
+ lda #255
 @color:
  sta $2007
  dex
@@ -621,7 +689,7 @@ lat_nmi:
  lda lat_film_mode
  beq @field
  cmp #2
- bne @plates
+ bcc @plates
  jsr gofer_wr_text_nmi
  jmp @return
 @plates:
@@ -712,10 +780,16 @@ lat_irq:
  sta $f000
  lda #$83
  sta $e000
+ lda gofer_on
+ beq @original
+ jsr gofer_hud_banks
+ jmp @origin
+@original:
  lda room_chr
  sta $a000
  lda #COMMON_HUD
  sta $b010
+@origin:
  bit $2002
  lda #$20
  sta $2006

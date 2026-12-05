@@ -14,6 +14,13 @@ lat_hidden_index=$7367
 lat_hidden_last=$7368
 
 lat_pilot_inventory:
+ lda gofer_on
+ beq @stored
+ lda gofer_restart_col
+ cmp #31
+ beq @stored
+ rts
+@stored:
  lda #FLOW_BANK
  sta $9000
  jmp lat_read_state

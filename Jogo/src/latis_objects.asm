@@ -277,6 +277,8 @@ lat_hit_pilot:
  rts
 
 lat_fire:
+ lda gofer_on
+ bne @done
  lda lat_shot_timer,x
  beq @ready
  dec lat_shot_timer,x
@@ -446,14 +448,15 @@ lat_draw_pilots:
  bne @pose
  ldx player
 @pose:
- lda pose
- jsr lat_ship_pose
+ jsr lat_pilot_shape
 @next:
  ldx lat_pilot
  dex
  bmi @weapons
  jmp @pilot
 @weapons:
+ lda gofer_on
+ bne @complete
  ldx #15
 @shots:
  stx lat_cursor
@@ -471,6 +474,7 @@ lat_draw_pilots:
  ldx lat_cursor
  dex
  bpl @shots
+@complete:
  rts
 
 lat_field_events:

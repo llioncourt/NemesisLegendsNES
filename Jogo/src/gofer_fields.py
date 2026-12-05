@@ -125,15 +125,15 @@ def compile_courses(atlas,storage):
         f=course(stage)
         grid,attrs,sheet,palette=encode_background(f.image,max_tiles=None)
         mapped=np.empty_like(grid,dtype=np.uint8)
-        decks=[None]*6
-        for band in range(6):
-            rows=grid[4*band:4*band+4]
+        decks=[None]*12
+        for band in range(12):
+            rows=grid[2*band:2*band+2]
             ids=sorted(set(map(int,rows.flat))|{0})
             patterns=[sheet[16*n:16*n+16] for n in ids]
             material.append((stage,band,ids,patterns))
         fields[stage]=dict(source=f,grid=grid,attributes=attrs,sheet=sheet,palette=palette,
                            mapped=mapped,regs=decks)
-    # Each four-row band has its own mapper IRQ. Allocate the densest
+    # Each two-row band has its own mapper IRQ. Allocate the densest
     # hardware windows first, independently of their adjacency in the map.
     for stage,band,ids,patterns in sorted(material,key=lambda q:-len(q[-1])):
         field=fields[stage]
@@ -142,7 +142,7 @@ def compile_courses(atlas,storage):
             raise ValueError(('RC-764 field CHR',stage,band,len(patterns),sum(map(len,atlas.free))))
         regs,lut=placement
         field['regs'][band]=regs
-        rows=slice(4*band,4*band+4)
+        rows=slice(2*band,2*band+2)
         trans=np.zeros(int(field['grid'].max())+1,np.uint8)
         for name,raw in zip(ids,patterns):trans[name]=lut[raw]
         field['mapped'][rows]=trans[field['grid'][rows]]
@@ -162,8 +162,9 @@ def compile_courses(atlas,storage):
         head+=upper+dictionary+packet(paths)+add(src.loose or b'\0')
         head+=add(src.ground+b'\xff\xff')+add(src.mobiles+b'\xff\xff')+add(src.doors+b'\xff\xff')
         head+=struct.pack('<HBBB',src.checkpoint,source().win(BANKS_19)(0x5cf4+stage),blank,blocks)
-        head+=bytes(regs[2])+bytes(regs[4])+add(src.groups or b'\0')+add(src.pieces+b'\xff\xff')
-        head+=bytes(regs[1])+bytes(regs[3])+bytes(regs[5])
-        assert len(head)==81
+        head+=bytes(regs[4])+bytes(regs[8])+add(src.groups or b'\0')+add(src.pieces+b'\xff\xff')
+        head+=bytes(regs[2])+bytes(regs[6])+bytes(regs[10])
+        head+=b''.join(bytes(regs[i]) for i in range(1,12,2))
+        assert len(head)==105
         f.update(address=add(head),paths=paths,header=head,strips=strips,blocks=blocks)
     return [fields[n] for n in range(1,12)]

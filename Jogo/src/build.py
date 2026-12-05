@@ -84,7 +84,7 @@ class BankData:
         # Once the 35 data windows are occupied, use the explicitly reserved
         # tails of switchable modules. The assembler checks each boundary.
         self.tails = {bank:(start,bytearray()) for bank,start in
-                      ((35,0xd980),(37,0xc930),(38,0xdd30),(40,0xdeb0),(41,0xdf40),
+                      ((35,0xdf40),(37,0xc930),(38,0xdd30),(40,0xdeb0),(41,0xdf40),
                        (42,0xd740),(44,0xddd0),(45,0xd410),(46,0xdbd0),
                        (47,0xd610),(48,0xcb10),(49,0xcb10),(50,0xcb10),
                        (51,0xcb10),(52,0xd610),(53,0xd790),(54,0xd5d0),
@@ -662,6 +662,8 @@ def main():
     gofer_captions,gofer_caption_ids,gofer_caption_dir=caption_cart(atlas,data,db,extra_captions())
     from gofer_actors import install_actors
     gofer_enemies=install_actors(atlas,data,db,palettes[0],[shared.get(p,p) for p in range(sequel_page,sequel_page+4)])
+    from gofer_gear import pack as pack_gofer_gear
+    gofer_gear,gofer_labels,gofer_names=pack_gofer_gear(atlas,data,db,int(re.search(r'MENU_CHR = (\d+)',menu_table)[1]))
     from gofer_fields import compile_courses
     gofer=compile_courses(atlas,data)
     gofer_directory=data.add(b''.join(f['address'] for f in gofer))
@@ -673,7 +675,7 @@ def main():
     gofer_pictures,gofer_opening_proof=opening_pictures(atlas,data)
     films=data.add(latis_pictures+gofer_pictures)
     latis_tables+=f'LAT_PICTURE_BANK = {films[0]}\nLAT_PICTURE_DIRECTORY = {films[1]}\n'
-    gofer_tables+=gofer_guards+gofer_enemies+native_actor_tables(db)+gofer_captions+gofer_score
+    gofer_tables+=gofer_guards+gofer_enemies+gofer_gear+native_actor_tables(db)+gofer_captions+gofer_score
     gofer_tables+=narrative_cues(data,db,gofer_caption_ids,len(film_names))
     menu_table+=menu_screens(db,logo)+escape_picture(db,rooms[7],256+fortress_meta["fort_stop"][0])
     cinema_tables+=db('cin_msx_stage',[r['native_stage'] for r in next_worlds])
@@ -746,7 +748,7 @@ def main():
         (temp/"forge_tables.inc").write_text(menu_table,encoding="ascii")
         (temp/"actor_tables.inc").write_text(actor_tables,encoding="ascii")
         (temp/"briefing_tables.inc").write_text(brief_tables,encoding="ascii")
-        for name in ("gofer_music.asm","gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
+        for name in ("gofer_music.asm","gofer_arms.asm","gofer_equipment.asm","gofer_prizes.asm","gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
             shutil.copyfile(GAME/"src"/name,temp/name)
         modules=assemble("flight.asm","flight.bin",temp)
         bridge=assemble("start.asm","start.bin",temp)
@@ -857,6 +859,8 @@ def main():
         report["nemesis3_fields"]=verify_gofer(rom,gofer_directory,gofer)
         from gofer_audit import verify_ending,verify_score,verify_narrative,verify_actors
         report["nemesis3_enemies"]=verify_actors(rom,labels)
+        from gofer_audit import verify_gear
+        report["nemesis3_equipment"]=verify_gear(rom,labels,gofer_labels,gofer_names)
         report["nemesis3_ending"]=verify_ending(rom,labels,gofer_caption_ids,gofer_caption_dir)
         report["nemesis3_score"]=verify_score(rom,labels)
         report["nemesis3_cinema"]=verify_narrative(rom,labels,gofer_caption_ids,films,len(film_names),gofer_opening_proof)

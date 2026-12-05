@@ -27,6 +27,13 @@ gofer_sun_count=$7396
 gofer_saved_input=$7397
 gofer_shot_dir=$7398
 gofer_restart_col=$7399
+gofer_group_of=$6390              ; one of four source formation records per actor
+gofer_group_tag=$63a0
+gofer_group_alive=$63a4
+gofer_group_left=$63a8
+gofer_group_serial=$63ac
+gofer_current_group=$63ad
+gofer_drop=$63b0
 gofer_piece_type=$73a0
 gofer_piece_x=$73b0
 gofer_piece_y=$73c0
@@ -81,6 +88,7 @@ gofer_pick_origin:
  stx gofer_gap
  stx gofer_direction
  stx gofer_shot_dir
+ stx gofer_group_serial
  stx gofer_sun_count
  stx gofer_fought
  stx gofer_batch
@@ -92,6 +100,7 @@ gofer_pick_origin:
 @channels:
  sta gofer_clocks,x
  sta gofer_wave_slot,x
+ sta gofer_group_tag,x
  dex
  bpl @channels
  lda #1
@@ -118,17 +127,6 @@ gofer_pick_origin:
  dex
  bpl @weapons
  jsr gofer_install
- lda room
- cmp #35
- bne @stage
- lda lat_inventory+14
- bmi @stage
- ora #128
- sta lat_inventory+14
- lda #35
- ldx #1
- jmp gofer_between
-@stage:
  lda room
  sec
  sbc #34
@@ -162,10 +160,10 @@ gofer_pick_origin:
  sta brief_patch_ptr
  lda #>lat_hdr
  sta brief_patch_ptr+1
- ldy #80
+ ldy #104
  lda gofer_data
  jsr fixed_far_copy
- ldx #23
+ ldx #47
 @decks:
  ldy gofer_deck_offsets,x
  lda lat_hdr,y
@@ -183,6 +181,22 @@ gofer_pick_origin:
  bcc @streams
  jsr gofer_gate
  dw lat_init_objects
+ jsr gofer_restore_gear
+ lda room
+ cmp #35
+ bne @course
+ lda lat_inventory+14
+ bmi @outfit
+ ora #128
+ sta lat_inventory+14
+ lda #35
+ ldx #1
+ jmp gofer_between
+@outfit:
+ and #32
+ bne @course
+ jmp gofer_picker
+@course:
  jsr gofer_gate
  dw lat_read_path
  lda lat_stage
@@ -195,6 +209,8 @@ gofer_pick_origin:
  jsr gofer_sprite_regs
  jsr gofer_gate
  dw lat_prime
+ jsr gofer_prepare_hud
+ jsr gofer_hud_upload
  jsr gofer_quiet
  lda #255
  sta gs_song
@@ -210,7 +226,8 @@ gofer_pick_origin:
 
 gofer_field_deck=$75d0
 gofer_deck_offsets:
- db 0,1,2,3,69,70,71,72,55,56,57,58,73,74,75,76,59,60,61,62,77,78,79,80
+ db 0,1,2,3,81,82,83,84,69,70,71,72,85,86,87,88,55,56,57,58,89,90,91,92
+ db 73,74,75,76,93,94,95,96,59,60,61,62,97,98,99,100,77,78,79,80,101,102,103,104
 gofer_install:
  ldx #gofer_wr_end-$7400-1
 @resident:
@@ -322,6 +339,7 @@ gofer_frame:
  jsr gofer_camera
  jsr gofer_gate
  dw lat_pilots
+ jsr gofer_purchase
  jsr gofer_door_touch
  jsr gofer_flight_combat
 @draw:
@@ -470,6 +488,7 @@ gofer_dispatch:
  jmp gofer_spawn
 @mobile:
  lda gofer_data+1
+ and #$c0
  sta gofer_iflags
  lda gofer_data+3
  sta gofer_iypos
@@ -561,8 +580,11 @@ gofer_door_touch:
  sta gofer_map_bits
  jmp @sound
 @upgrade:
- txa
- sta lat_pweapon
+ lda gofer_secret
+ cmp #7
+ bcs @sound
+ inc gofer_secret
+ jsr gofer_prepare_hud
 @sound:
  inc fx_request+SND_07
 @erase:
@@ -699,38 +721,42 @@ gofer_wr_note:
  jmp gofer_wr_restore
 
 gofer_wr_vblank:
+ jsr gofer_hud_upload
  lda #0
  sta $f000
  sta gofer_irq_step
- lda #203
+ lda #219
  sta $e010
  lda #3
  sta $f000
- lda #224
+ lda #240
  sta $e010
  rts
 gofer_wr_raster:
  sta $f010
  ldx gofer_irq_step
- cpx #5
+ cpx #10
  bcs @hud
- lda gofer_wr_reload,x
- sta $e010
+ lda lat_arena_reg
+ beq @field
+ txa
+ clc
+ adc #1
+ and #$fc
+ tax
+ lda gofer_guard_deck,x
+ sta $a000
+ lda gofer_guard_deck+1,x
+ sta $a010
+ lda gofer_guard_deck+2,x
+ sta $b000
+ lda gofer_guard_deck+3,x
+ jmp @last
+@field:
  txa
  asl a
  asl a
  tax
- lda lat_arena_reg
- beq @field
- lda gofer_guard_deck+4,x
- sta $a000
- lda gofer_guard_deck+5,x
- sta $a010
- lda gofer_guard_deck+6,x
- sta $b000
- lda gofer_guard_deck+7,x
- jmp @last
-@field:
  lda gofer_field_deck+4,x
  sta $a000
  lda gofer_field_deck+5,x
@@ -746,14 +772,17 @@ gofer_wr_raster:
 @hud:
  sec
  rts
-gofer_wr_reload:
- db 224,224,224,240,0
 gofer_wr_text_nmi:
  lda #0
  sta $f000
  sta $2005
  sta $2005
  lda #$0a
+ ldx lat_film_mode
+ cpx #3
+ bne @text
+ lda #$1e
+@text:
  sta $2001
  rts
 gofer_wr_end:
@@ -779,7 +808,7 @@ gofer_sector:
  cmp #4
  beq @done
  lda lat_scroll+1
- cmp #2
+ cmp #4
  bcs @disable
  asl a
  asl a
@@ -817,6 +846,9 @@ gofer_sector:
  cmp #$17
  bcs @done
  sta gofer_wave_id
+ jsr gofer_begin_group
+ bcs @done
+ lda gofer_wave_id
  sec
  sbc #$13
  asl a
@@ -828,7 +860,7 @@ gofer_sector:
  tax
  lda gofer_y_entry,x
  sta gofer_wave_y
- lda #6
+ lda #GOFER_GROUP_SIZE
  sta gofer_form
  lda #1
  sta gofer_gap
@@ -890,6 +922,8 @@ gofer_spawn:
  sta lat_anchor,x
  lda gofer_iflags
  sta gofer_kind_flags,x
+ jsr gofer_set_prize
+ ldy gofer_type
  lda #0
  sta lat_age,x
  sta lat_phase,x
@@ -929,7 +963,7 @@ gofer_waves:
  lda gofer_form
  beq @loose
  lda gofer_form
- cmp #6
+ cmp #GOFER_GROUP_SIZE
  bne @form
  ldx #11
  ldy #0
@@ -1057,7 +1091,7 @@ gofer_launch_boss:
  ldx #GOFER_BANK
  ldy #55
  jsr fixed_far_copy
- ldx #23
+ ldx #11
 @regs:
  ldy gofer_guard_offsets,x
  lda lat_arena_head,y
@@ -1073,11 +1107,13 @@ gofer_launch_boss:
  rts
 
 gofer_guard_offsets:
- db 0,1,2,3,0,1,2,3,48,49,50,51,48,49,50,51,52,53,54,55,52,53,54,55
+ db 0,1,2,3,48,49,50,51,52,53,54,55
 
 ; The boss artwork is streamed into the second CIRAM page. Its top eight
 ; rows still contain the HUD and all visible rows commit before the swap.
 gofer_flight_combat:
+ jsr gofer_track_options
+ jsr gofer_fire_weapons
  jsr gofer_waves
  jsr gofer_objects
  jsr gofer_shots
@@ -1141,22 +1177,28 @@ gofer_objects:
  jmp @continue
 @effect:
  inc lat_age,x
- cmp #$81
- bne @explosion
- jsr gofer_gate
- dw lat_collect
- ldx lat_actor
- lda lat_anim
- and #1
- bne @continue
- dec lat_ax,x
- beq @clear
+ cmp #$80
+ beq @explosion
+ jsr gofer_capsule_tick
  jmp @continue
 @explosion:
  lda lat_age,x
- cmp #12
+ cmp #GOFER_EXPLOSION_TICKS
  bcc @continue
+ lda gofer_drop,x
+ beq @clear
+ clc
+ adc #$80
+ sta lat_kind,x
+ lda lat_ax,x
+ and #248
+ sta lat_ax,x
+ lda lat_ay,x
+ and #248
+ sta lat_ay,x
+ jmp @continue
 @clear:
+ jsr gofer_leave_group
  lda #0
  sta lat_kind,x
 @continue:
@@ -1173,11 +1215,9 @@ gofer_shots:
  stx lat_cursor
  lda lat_shotlive,x
  beq @more
- lda lat_shotx,x
- clc
- adc #6
+ jsr gofer_projectile_move
  bcs @remove
- sta lat_shotx,x
+ lda lat_shotx,x
  sta obj_x
  lda lat_shoty,x
  sta obj_y
@@ -1200,23 +1240,33 @@ gofer_shots:
  lda obj_x
  sec
  sbc lat_ax,x
+ bcc @right_side
  cmp gofer_actor_width,y
+ bcc @vertical
  bcs @skip
+@right_side:
+ eor #255
+ cmp gofer_width
+ bcs @skip
+@vertical:
  lda obj_y
  sec
  sbc lat_ay,x
+ bcc @below
  cmp gofer_actor_height,y
+ bcc @hit
  bcs @skip
+@below:
+ eor #255
+ cmp gofer_height
+ bcs @skip
+@hit:
  lda lat_hp,x
  cmp #255
  beq @remove
  dec lat_hp,x
  bne @remove
- lda #0
- sta lat_age,x
- lda #$80
- sta lat_kind,x
- inc fx_request+SND_03
+ jsr gofer_defeat
  jmp @remove
 @skip:
  dex
@@ -1240,6 +1290,7 @@ gofer_render:
  sta oam_full
  jsr gofer_gate
  dw lat_draw_pilots
+ jsr gofer_draw_weapons
  ldx #11
 @objects:
  stx lat_actor
@@ -1319,10 +1370,10 @@ gofer_render:
  adc #FLIGHT_ENEMY
  jmp @pose
 @effect:
- cmp #$81
- bne @burst
- lda #CAPSULE_POSE
- bne @pose
+ cmp #$80
+ beq @burst
+ jsr gofer_capsule_draw
+ jmp @next
 @burst:
  lda lat_age,x
  lsr a
@@ -1444,6 +1495,10 @@ gofer_sat_frame:
  rts
 gofer_stone_color:
  db 0,3,6
+
+ include "gofer_prizes.asm"
+ include "gofer_equipment.asm"
+ include "gofer_arms.asm"
 
 gofer_clocks=$75b0
 gofer_wave_slot=$75c0
@@ -1581,6 +1636,7 @@ gofer_enemy_move:
 @straight:
  rts
 @out:
+ jsr gofer_leave_group
  lda #0
  sta lat_kind,x
  rts
@@ -1882,6 +1938,15 @@ gofer_caption:
  ldx #GOFER_BANK
  ldy #2
  jsr fixed_far_copy
+ jsr gofer_paint_card
+gofer_card_on:
+ lda lat_frames
+ sta gofer_caption_clock
+ cli
+ lda #$a0
+ sta $2000
+ rts
+gofer_paint_card:
  lda gofer_picture_src
  sta gofer_bank
  lda gofer_picture_src+1
@@ -1892,13 +1957,7 @@ gofer_caption:
  sta gofer_wr_ext+1
  lda #>gofer_text_screen
  sta gofer_wr_ext+2
- jsr gofer_wr_far
- lda lat_frames
- sta gofer_caption_clock
- cli
- lda #$a0
- sta $2000
- rts
+ jmp gofer_wr_far
 
 gofer_text_source:
  base $7500

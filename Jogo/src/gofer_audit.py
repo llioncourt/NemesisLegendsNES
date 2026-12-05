@@ -24,7 +24,7 @@ def verify(rom, directory, courses):
     w=original.win(BANKS_19);guns=original.win(BANKS_6)
     result=[]
     for stage,ref in enumerate(courses,1):
-        h=read(*ptr(heads,3*(stage-1)),81)
+        h=read(*ptr(heads,3*(stage-1)),105)
         x0,y0,width,height,stripbank=struct.unpack_from('<HHHHB',h,20)
         equal((x0,y0,width,height),(0,0,ref['grid'].shape[1],24),'geometry')
         tiles=np.zeros((24,width),np.uint8)
@@ -41,9 +41,9 @@ def verify(rom, directory, courses):
                 for i in range(16):walls[4*y+i//4,4*x+i%4]=bool(val>>i&1)
                 for i in range(4):attributes[2*y+i//2,2*x+i%2]=block[16]>>(2*i)&3
         expected=np.frombuffer(ref['sheet'],np.uint8).reshape(-1,16)[ref['grid']]
-        regs=[list(h[a:a+4]) for a in (0,69,55,73,59,77)]
+        regs=[list(h[a:a+4]) for a in (0,81,69,85,55,89,73,93,59,97,77,101)]
         for band,reg in enumerate(regs):
-            cut=slice(4*band,4*band+4)
+            cut=slice(2*band,2*band+2)
             ids=tiles[cut]
             equal(chrmem[np.asarray(reg)[ids//64],ids%64],expected[cut],'physical CHR')
         equal(h[4:20],ref['palette'],'NES palette')
@@ -292,3 +292,52 @@ def verify_actors(rom,labels):
         report.append(dict(stage=stage,source_types=sorted(source_sets),poses=total,
                            nes_cells=cells,checked_opaque_pixels=pixels,chr_pages=regs))
     return report
+
+
+def verify_gear(rom,labels,words,selector):
+    from gofer_gear import art,lettering
+    from extract_nemesis3_msx import BANKS_14
+    def read(b,p,n):
+        i=16+8192*b+(p&8191)
+        if (p&8191)+n>8192:raise ValueError(('HUD PRG window',b,p))
+        return rom[i:i+n]
+    def table(name,n):return read(35,labels[name],n)
+    w=source().win((1,4,5));font=source().win(BANKS_14)
+    forms,images=art()
+    deck=table('gofer_hud_deck',4)
+    base=16+16384*rom[4]
+    def tile(name):
+        p=base+1024*deck[name//64]+16*(name%64)
+        return rom[p:p+16]
+    if any(tile(0)):raise ValueError('Nonblank footer backdrop')
+    for code,expected in zip(table('gofer_button_names',8),forms,strict=True):
+        if tile(code)!=expected:raise ValueError('RC-764 equipment button pixels')
+    font_table=w.word(0x4f6f);ink_total=0;glyphs=set()
+    for k,line in enumerate(images):
+        raw=font.raw(font.word(font_table+2*k),72)
+        origin=[[bool(raw[x//8*8+y]&(128>>(x%8))) for x in range(72)] for y in range(1,8)]
+        rendered=[[False]*72 for _ in range(7)]
+        strip=read(words[0],words[1]+18*k,18)
+        chars=[tile(n) for n in strip if n]
+        for (x,width,_),glyph in zip(lettering(line),chars,strict=True):
+            glyphs.add(glyph)
+            for y in range(7):
+                for dx in range(width):
+                    bit=128>>((8-width)//2+dx)
+                    rendered[y][x+dx]=bool(glyph[y+9]&bit)
+        if rendered!=origin:raise ValueError(('Weapon legend source strokes',k))
+        ink_total+=sum(map(sum,rendered))
+    caps=table('gofer_gear_caps',64)
+    if caps!=w.raw(w.word(0x94cc)+1,64):raise ValueError('Purchase limits')
+    for kit in range(4):
+        menu=w.word(0x95f9+2*kit)
+        for slot in range(1,7):
+            levels=max(caps[slot::8]);p=w.word(menu+2*(slot+1))
+            if read(selector[0],selector[1]+32*kit+4*slot,levels)!=w.raw(p,levels):
+                raise ValueError(('Weapon selection',kit,slot+1))
+    immune=set(range(0x38,0x40))|{0x46,0x47,0x27,0x33,0x20,0x25,0x12}
+    if table('gofer_blue_target',75)!=bytes(k not in immune for k in range(75)):
+        raise ValueError('Smart capsule target types')
+    return dict(nameplates=len(images),original_label_ink_pixels=ink_total,native_legend_glyphs=len(glyphs),
+                gauge_patterns=len(forms),loadouts=4,slots=8,secret_levels=8,
+                regular_formation_size=6,blue_on_every_nth_complete_formation=8)
