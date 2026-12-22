@@ -93,7 +93,7 @@ class BankData:
         # tails of switchable modules. The assembler checks each boundary.
         self.tails = {bank:(start,bytearray()) for bank,start in
                       ((35,0xdfe0),(37,0xc930),(38,0xdd30),(40,0xdeb0),(41,0xdf40),
-                       (42,0xd740),(44,0xddd0),(45,0xd410),(46,0xdbd0),
+                       (42,0xd850),(44,0xddd0),(45,0xd410),(46,0xdbd0),
                        (47,0xd610),(48,0xcb10),(49,0xcb10),(50,0xcb10),
                        (51,0xcb10),(52,0xd610),(53,0xd790),(54,0xd5d0),
                        (55,0xdb10),(56,0xde60),(57,0xd620),(58,0xdec0),
@@ -147,7 +147,7 @@ class BankData:
         for bank,(address,material) in self.tails.items():
             if not material:continue
             if labels[f"story_free_{bank}"]>address:
-                raise ValueError(("PRG code overlaps story data",bank,hex(address)))
+                raise ValueError(("PRG code overlaps story data",bank,hex(address),"code ends at",hex(labels[f"story_free_{bank}"])))
             pos=bank*BANK+(address&8191)
             if result[pos:pos+len(material)]!=bytes([255])*len(material):
                 raise ValueError(("PRG padding",bank))

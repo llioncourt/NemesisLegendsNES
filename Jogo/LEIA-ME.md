@@ -28,7 +28,7 @@ A compilação confere 116 imagens de voo, escudo, retorno, explosão e tiros co
 | Start durante uma sequência | Avançar até a próxima sequência |
 | ↑ ou ↓, A para confirmar, B para sair | Navegar nos menus de capítulos e Silicon Forge |
 
-No título da V5, **New Game** inicia o primeiro *Nemesis*. **Continue** recupera a entrada da última fase salva. A seleção normal libera *Nemesis 2* pela progressão. Para visitar diretamente o prólogo, abra **Silicon Forge**, escolha **Chapters** e depois **Nemesis 2**. O menu pode ser aberto durante a pausa para que os inimigos permaneçam parados enquanto se digita o código.
+No título da V5, **New Game** inicia o primeiro *Nemesis*. **Continue** recupera a entrada da última fase salva. A seleção normal libera *Nemesis 2* pela progressão. Para visitar diretamente o prólogo, abra **Silicon Forge**, escolha **Chapters** e depois **Nemesis 2**. **Salamander** e **Nemesis 3** também estão em **Chapters**: cada um começa no primeiro campo do capítulo, com as armas zeradas. Sem o código, eles ficam marcados **LOCKED** até a campanha chegar a eles. O menu pode ser aberto durante a pausa para que os inimigos permaneçam parados enquanto se digita o código.
 
 ## Silicon Forge
 
@@ -38,11 +38,11 @@ No título da V5, **New Game** inicia o primeiro *Nemesis*. **Continue** recuper
 | Theater Mode | **Play All** encadeia as cenas da campanha disponíveis no cartucho, com as versões em inglês e japonês e os quatorze resultados de captura. **Start** pula a cena e **B** volta ao Theater. |
 | Invincible | Impede dano à nave e ao escudo. Pode ser ligada ou desligada durante a partida |
 | Have Upgrade | Ajusta Speed de 0 a 7, Missile de 0 a 2, Double desligado ou ligado, Laser de 0 a 2, Option de 0 a 2 e Shield de 0 a 10 impactos. Selecionar Double ou Laser troca a arma principal |
-| Stage Select | Escolha Chapter e Stage, depois confirme Launch. Theater Mode também abre o catálogo de cenas |
+| Stage Select | Escolha Chapter (1 *Nemesis*, 2 *Nemesis 2*, 3 *Salamander*, 4 *Nemesis 3*) e Stage, depois confirme Launch. A partida vai para a fase na hora, com as armas atuais. *Salamander* tem os campos 1 a 7 e *Nemesis 3* os campos 1 a 11, na numeração dos cartuchos do MSX. Theater Mode também abre o catálogo de cenas |
 | Sound Mode | Em Bank, BGM 1 reúne 16 partituras PSG de Nemesis. BGM 2 traz sete faixas de Nemesis 2 e 16 arranjos SCC+ de Nemesis para APU/VRC7. Effects reúne os 21 efeitos do MSX. Game Snd toca os 18 efeitos usados na partida, extraídos de Gradius dos EUA. Track seleciona o som pelo nome. Play e Stop controlam a audição. |
 | Settings | Ajusta o ritmo para 30, 45 ou 60 atualizações por segundo, alterna a música e configura a repetição do tiro ao segurar B |
 | Retry | Reinicia do checkpoint da fase atual e preserva as vidas |
-| Chapters | Abre a seleção de capítulos |
+| Chapters | Abre a seleção de capítulos: *Nemesis*, *Nemesis 2*, *Salamander* e *Nemesis 3* |
 | Title | Volta à apresentação da V5 |
 
 ↑ e ↓ movem o cursor. ← e → ajustam o valor. A ou Start confirma, e B volta uma tela. Os ajustes de ritmo, música e tiro automático ficam na SRAM. A invencibilidade vale até ser desligada ou o cartucho ser reiniciado. [Tela do Silicon Forge reconstruída da ROM](build/silicon-forge.png)

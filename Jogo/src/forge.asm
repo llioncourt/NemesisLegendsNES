@@ -233,15 +233,32 @@ forge_parent_row:
 forge_chapters_action:
  jsr forge_confirm
  beq @idle
- cpx #2
+ cpx #4
  bne @chapter
  jmp forge_back
 @chapter:
  cpx #0
  beq @first
+ cpx #1
+ bne @late
  jsr forge_chapter_access
  bcc @idle
  jmp forge_story
+@late:
+ ; Salamander and Nemesis 3 start at their first field with fresh upgrades.
+ jsr forge_late_access
+ bcc @idle
+ lda forge_chapter_first,x
+ sta forge_stage
+ lda #0
+ sta speed
+ sta options
+ sta missile_level
+ sta weapon
+ sta laser_level
+ sta shield
+ sta power_meter
+ jmp forge_launch
 @first:
  lda #0
  sta forge_stage
@@ -359,27 +376,33 @@ forge_stage_action:
  beq @idle
  jmp forge_launch
 @edit:
+ txa
+ pha
  lda forge_stage
- cpx #0
+ jsr forge_chapter_of
+ pla
  bne @room
- cmp #SECOND_ROOM
- lda #0
- bcs @store
- lda #SECOND_ROOM
- bne @store
-@room:
- cmp #SECOND_ROOM
- bcs @second
- ldy #SECOND_ROOM-1
+ ; CHAPTER steps through the four games and starts at the first field.
+ tya
+ ldy #3
  jsr forge_change
+ tay
+ lda forge_chapter_first,y
  jmp @store
-@second:
+@room:
+ ; STAGE wraps inside the rooms of the current chapter.
+ sty forge_idx
+ lda forge_stage
  sec
- sbc #SECOND_ROOM
- ldy #ROOM_COUNT-SECOND_ROOM-1
+ sbc forge_chapter_first,y
+ pha
+ lda forge_chapter_last,y
+ tay
+ pla
  jsr forge_change
+ ldy forge_idx
  clc
- adc #SECOND_ROOM
+ adc forge_chapter_first,y
 @store:
  sta forge_stage
  jmp forge_refresh
@@ -392,6 +415,12 @@ forge_launch:
  lda #0
  sta p7_ret,x
  lda forge_stage
+ cmp #SAL_ROOM
+ bcc @campaign
+ jsr forge_late_state
+ lda forge_stage
+ jmp @room
+@campaign:
  cmp #27
  bne @room
  inc p7_ret,x
@@ -618,12 +647,23 @@ forge_refresh:
  cmp #1
  bne @root
  jsr forge_chapter_access
- bcc @locked
- jmp @ready
-@locked:
+ bcs @late_locks
  ldx #1
  lda #2
  jsr forge_word
+@late_locks:
+ ldx #2
+@late_row:
+ jsr forge_late_access
+ bcs @late_next
+ stx forge_idx
+ lda #2
+ jsr forge_word
+ ldx forge_idx
+@late_next:
+ inx
+ cpx #4
+ bcc @late_row
  jmp @ready
 @root:
  cmp #2
@@ -663,11 +703,11 @@ forge_refresh:
 @stage:
  cmp #4
  bne @sound
- ldx #0
  lda forge_stage
- cmp #SECOND_ROOM
- lda #1
- adc #0
+ jsr forge_chapter_of
+ iny
+ tya
+ ldx #0
  jsr forge_number
  ldx forge_stage
  lda forge_stage_text,x
@@ -772,6 +812,68 @@ forge_refresh:
  rts
 forge_stage_text:
  db 3,4,5,6,7,8,9,10,11,12,13,14,3,15,4,15,5,15,11,6,15,7,15,8,12,13,9,29
+ ; Salamander fields 1-7, then Nemesis 3 fields 1-11.
+ db 3,4,5,6,7,8,9
+ db 3,4,5,6,7,8,9,10,30,31,32
+
+; Rooms 28-34 belong to the Salamander code bank and rooms 35-45 to Nemesis 3
+; (lat_start sends 35 and above to gofer_begin).
+SAL_ROOM = 28
+N3_ROOM = 35
+forge_chapter_first:
+ db 0,SECOND_ROOM,SAL_ROOM,N3_ROOM
+forge_chapter_last:
+ db SECOND_ROOM-1,ROOM_COUNT-SECOND_ROOM-1,N3_ROOM-SAL_ROOM-1,10
+
+; A=room. Y returns the chapter (0-3) that owns it.
+forge_chapter_of:
+ ldy #3
+@scan:
+ cmp forge_chapter_first,y
+ bcs @found
+ dey
+ bne @scan
+@found:
+ rts
+
+; X=chapter row 2 or 3. Carry is set when the chapter may be launched.
+forge_late_access:
+ lda menu_debug
+ bne @open
+ lda room_reached
+ cmp forge_chapter_first,x
+ rts
+@open:
+ sec
+ rts
+
+; The campaign runs lat_fresh_state when it first enters Salamander. The
+; Silicon Forge launch stays in this bank, so it repeats the same RAM writes.
+forge_late_state:
+ ldx #14
+ lda #0
+@clear:
+ sta lat_inventory,x
+ dex
+ bpl @clear
+ sta gofer_on
+ lda #3
+ sta lat_lives
+ sta lat_lives+1
+ lda speed
+ and #7
+ sta lat_pspeed
+ sta lat_pspeed+1
+ lda weapon
+ sta lat_pweapon
+ sta lat_pweapon+1
+ lda shield
+ sta lat_pshield
+ sta lat_pshield+1
+ lda ticks
+ and #3
+ sta lat_relic_seed
+ rts
 
 ; Values are eight tiles wide. Single digits are intentionally unpadded.
 forge_number:
@@ -806,6 +908,7 @@ forge_word:
  asl a
  asl a
  tay
+ bcs forge_word_high       ; values 32 and above sit in the second page
  txa
  asl a
  asl a
@@ -815,6 +918,22 @@ forge_word:
  sta forge_size
 @copy:
  lda forge_value_text,y
+ sta forge_values,x
+ iny
+ inx
+ dec forge_size
+ bne @copy
+ rts
+forge_word_high:
+ txa
+ asl a
+ asl a
+ asl a
+ tax
+ lda #8
+ sta forge_size
+@copy:
+ lda forge_value_text+256,y
  sta forge_values,x
  iny
  inx

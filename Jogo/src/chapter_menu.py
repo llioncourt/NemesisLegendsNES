@@ -6,7 +6,7 @@ from assets import GAME, RGB, cartridge, catalogue, packed_tile, tiles_nes
 from hud import field_hud, meter_tiles
 
 SCREENS = (
-    ("CHAPTERS", ("NEMESIS", "NEMESIS 2", "BACK")),
+    ("CHAPTERS", ("NEMESIS", "NEMESIS 2", "SALAMANDER", "NEMESIS 3", "BACK")),
     ("COMMAND MENU", ("RESUME", "THEATER MODE", "INVINCIBLE", "HAVE UPGRADE", "STAGE SELECT",
                       "SOUND MODE", "SETTINGS", "RETRY", "CHAPTERS", "TITLE")),
     ("HAVE UPGRADE", ("SPEED", "MISSILE", "DOUBLE", "LASER", "OPTION", "SHIELD", "BACK")),
@@ -16,7 +16,7 @@ SCREENS = (
     ("THEATER MODE", ("PLAY ALL", "LANGUAGE", "NEMESIS FINALE", "CHAPTER CREST", "PROLOGUE", "PILOT", "LAUNCH", "CAPTURE", "DISTRESS", "ENDING", "CRYSTAL COLLAPSE")),
 )
 VALUES = ("OFF","ON","LOCKED","STAGE 1","STAGE 2","STAGE 3","STAGE 4","STAGE 5","STAGE 6","STAGE 7","STAGE 8",
-          "BONUS 1","BONUS 2","BONUS 3","BONUS 4","INTERIOR","BGM 1","BGM 2","EFFECTS","PLAYING","30","45","60","GAME SND","ENGLISH","JAPANESE","NONE","ARM","ARMS","STAGE 0")
+          "BONUS 1","BONUS 2","BONUS 3","BONUS 4","INTERIOR","BGM 1","BGM 2","EFFECTS","PLAYING","30","45","60","GAME SND","ENGLISH","JAPANESE","NONE","ARM","ARMS","STAGE 0","STAGE 9","STAGE 10","STAGE 11")
 FIELD_SFX=("SHOT","LASER","WALL","CORE HIT","RICOCHET","FIGHTER","MOAI","BARRIER","LAVA HIT","TENTACLE","BLUE ORB","BIG FOE","CAPSULE","UPGRADE","ERUPTION","BOSS","SHIP","PAUSE")
 ARROWS = dict(zip("↑↓←→",(26,27,28,29)))
 INK = bytes((0x0f,0x07,0x37,0x27, 0x0f,0x06,0x27,0x16,
@@ -25,7 +25,7 @@ LOGO = GAME / "referencia" / "silicon_forge_logo.png"
 LOGO_BOX = (2,8,12,12)
 # For each adjustable row: column and number of tiles. Widths include the
 # longest value, so switching to a shorter one clears its trailing letters.
-FIELDS = ({1:(21,8)}, {2:(27,3)}, {i:(21,8) for i in range(6)},
+FIELDS = ({1:(21,8),2:(21,8),3:(21,8)}, {2:(27,3)}, {i:(21,8) for i in range(6)},
           {0:(21,8),1:(21,8)}, {0:(21,8),1:(21,8),2:(21,8)},
           {0:(21,8),1:(21,8),2:(21,8)}, {1:(21,8),7:(21,8)})
 
