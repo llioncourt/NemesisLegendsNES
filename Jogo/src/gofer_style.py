@@ -49,13 +49,21 @@ STYLED = (1,)
 
 # Per field: the role (family, tone 1 dark / 2 mid / 3 light) of each MSX
 # colour where the default split is wrong, ramp overrides, the share of
-# light pixels wanted (lit core), the light direction ('centre' or 'above')
-# and a flame corona (MSX colour, family, depth).
+# light pixels wanted (lit core), the light direction ('centre' or 'above'),
+# a flame corona (MSX colour, family, depth) and the weight exponent of the
+# palette choice (lower keeps small materials).
 FIELD = {
-    # Artificial suns (Gradius II stage 1): brown body with dark brown cells,
-    # a corona hot near the body (37), orange (27) and dark tips (07).
-    1: dict(ramp={'red': (0x07, 0x17, 0x27), 'flame': (0x07, 0x27, 0x37)}, light=0,
-            roles={6: ('red', 1), 8: ('red', 2), 9: ('red', 3)}, flame=(9, 'flame', 8)),
+    # Artificial suns (Gradius II stage 1 inks 37/27/16): orange body with
+    # red swirls, a peach highlight dithered into the centre (light from the
+    # upper left), and a flame corona hot near the body with red tips.
+    1: dict(ramp={'red': (0x16, 0x27, 0x37), 'flame': (0x16, 0x27, 0x37)}, light=0.22, dither=0.08,
+            roles={6: ('red', 1), 8: ('red', 2), 9: ('red', 2)}, flame=(9, 'flame', 8)),
+    # Jungle: green foliage with a dark green rim (0A/1A/2A), salmon buds,
+    # red vine net, pink and magenta flower. A low weight keeps the buds.
+    2: dict(ramp={'green': (0x0A, 0x1A, 0x2A), 'red': (0x06, 0x16, 0x26), 'yellow': (0x18, 0x28, 0x38)},
+            light=0.1, weight=0.3,
+            roles={12: ('green', 2), 2: ('green', 3), 3: ('green', 3), 6: ('red', 1), 8: ('red', 2),
+                   9: ('red', 3), 10: ('yellow', 2), 11: ('yellow', 3)}),
 }
 
 
@@ -80,18 +88,83 @@ def _shift(a, dy, dx, fill):
 
 
 def _depth(solid, limit=64):
-    """4-neighbour distance from each solid pixel to the nearest non-solid one (1 = edge)."""
+    """4-neighbour distance from each solid pixel to the nearest non-solid one
+    (1 = edge). The picture border is not an edge: a mass cut by the top or
+    bottom of the field keeps the depths of its whole copies."""
     d = np.zeros(solid.shape, np.int32)
     cur = solid.copy()
     for k in range(1, limit + 1):
         if not cur.any():
             break
         d[cur] = k
-        cur = cur & _shift(cur, -1, 0, False) & _shift(cur, 1, 0, False) & _shift(cur, 0, -1, False) & _shift(cur, 0, 1, False)
+        cur = cur & _shift(cur, -1, 0, True) & _shift(cur, 1, 0, True) & _shift(cur, 0, -1, True) & _shift(cur, 0, 1, True)
     return d
 
 
-def tones(index, light=0.2, direction='centre', roles=None, flame=None):
+def _components(mask):
+    """8-connected labels of a boolean picture: union-find over the horizontal runs."""
+    h, w = mask.shape
+    lab = np.zeros((h, w), np.int32)
+    parent = [0]
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    previous = []
+    for y in range(h):
+        edges = np.flatnonzero(np.diff(np.concatenate(([0], mask[y].astype(np.int8), [0]))))
+        runs = []
+        j = 0
+        for s, e in zip(edges[::2].tolist(), edges[1::2].tolist()):
+            n = len(parent)
+            parent.append(n)
+            # runs of the row above that touch [s-1, e] (8-connected)
+            while j < len(previous) and previous[j][1] < s:
+                j += 1
+            k = j
+            while k < len(previous) and previous[k][0] <= e:
+                ra, rb = find(n), find(previous[k][2])
+                if ra != rb:
+                    parent[max(ra, rb)] = min(ra, rb)
+                k += 1
+            runs.append((s, e, n))
+            lab[y, s:e] = n
+        previous = runs
+    roots = np.array([find(i) for i in range(len(parent))], np.int32)
+    return roots[lab]
+
+
+def _radial(solid):
+    """Closeness of each solid pixel to the centre of its mass, lit a little
+    from the upper left (1 at the hot spot, 0 at the far edge). The centre
+    comes from the bounding box, so a mass cut by the top or bottom of the
+    field keeps the geometry of its whole copies."""
+    h, w = solid.shape
+    lab = _components(solid)
+    score = np.zeros(solid.shape, np.float64)
+    ys, xs = np.nonzero(solid)
+    ids = lab[ys, xs]
+    n = ids.max() + 1
+    y0 = np.full(n, h); y1 = np.full(n, -1); x0 = np.full(n, w); x1 = np.full(n, -1)
+    np.minimum.at(y0, ids, ys); np.maximum.at(y1, ids, ys)
+    np.minimum.at(x0, ids, xs); np.maximum.at(x1, ids, xs)
+    rx = (x1 - x0 + 1) / 2.0
+    ry = (y1 - y0 + 1) / 2.0
+    cx = (x0 + x1) / 2.0
+    cy = (y0 + y1) / 2.0
+    top = (y0 == 0) & (ry < rx)
+    bottom = (y1 == h - 1) & (ry < rx)
+    cy = np.where(top, y1 - rx + 0.5, np.where(bottom, y0 + rx - 0.5, cy))
+    r = np.maximum(rx, np.where(top | bottom, rx, ry))
+    hy, hx = cy[ids] - 0.2 * r[ids], cx[ids] - 0.2 * r[ids]
+    d = np.hypot(ys - hy, xs - hx)
+    score[ys, xs] = 1 - d / np.maximum(1.2 * r[ids], 1)
+    return score
+
+
+def tones(index, light=0.2, direction='centre', roles=None, flame=None, dither=0):
     """MSX colour indices (H x W) -> (family name array, tone 1 dark / 2 mid / 3 light, star mask).
 
     Inside each family the MSX colours split into the mid and the light tone
@@ -131,8 +204,8 @@ def tones(index, light=0.2, direction='centre', roles=None, flame=None):
         fam[zone] = family
         tone[zone] = np.where(depth[zone] <= 2, 1, np.where(depth[zone] <= inner // 2, 2, 3))
     sky = ~solid
-    pu, pd, pl, pr = (_shift(sky, -1, 0, True), _shift(sky, 1, 0, True),
-                      _shift(sky, 0, -1, True), _shift(sky, 0, 1, True))
+    pu, pd, pl, pr = (_shift(sky, -1, 0, False), _shift(sky, 1, 0, False),
+                      _shift(sky, 0, -1, False), _shift(sky, 0, 1, False))
     edge = solid & (pu | pd | pl | pr)
     inner = solid & ~edge
     near = sum(_shift(inner, dy, dx, False).astype(np.int32)
@@ -140,6 +213,8 @@ def tones(index, light=0.2, direction='centre', roles=None, flame=None):
     rim = edge & near
     # Light: the most central (or highest) mid pixels of the masses, up to
     # the wanted share of each family.
+    # The light state of each 8x8 cell: 0 none, 1 dithered edge, 2 lit.
+    state = np.zeros(index.shape, np.uint8)
     if light:
         depth = _depth(solid, 8).astype(np.float64)
         if direction == 'above':
@@ -150,7 +225,14 @@ def tones(index, light=0.2, direction='centre', roles=None, flame=None):
                 run[y] = top
             score = np.minimum(depth, 4) / 4 + 1.0 / (run + 1)
         else:
-            score = np.minimum(depth, 6) / 6
+            # Centre light is decided per character cell, so every copy of an
+            # MSX character is either lit or not and keeps one NES pattern.
+            score = _radial(solid)
+            cells = score.reshape(h // 8, 8, w // 8, 8)
+            mass = solid.reshape(h // 8, 8, w // 8, 8).sum((1, 3))
+            mean = cells.sum((1, 3)) / np.maximum(mass, 1)
+            score = np.where(solid, np.repeat(np.repeat(mean, 8, 0), 8, 1), 0)
+        yy, xx = np.indices(index.shape)
         for f in set(fam[solid].tolist()):
             m = solid & (fam == f)
             n = int(m.sum())
@@ -159,16 +241,24 @@ def tones(index, light=0.2, direction='centre', roles=None, flame=None):
             if need > 0 and cand.any():
                 vals = score[cand]
                 cut = np.sort(vals)[::-1][min(need, len(vals)) - 1]
-                tone[cand & (score >= cut)] = 3
+                lit = cand & (score >= cut)
+                tone[lit] = 3
+                state[m & (score >= cut)] = 2
+                if dither:
+                    # a checkerboard band softens the edge of the highlight
+                    ring = m & (score < cut) & (score >= cut - dither)
+                    tone[cand & ring & ((yy + xx) % 2 == 0)] = 3
+                    state[ring] = 1
     tone[rim] = 1
-    return fam, tone, star
+    return fam, tone, star, state
 
 
 def target_colours(index, stage):
     """NES colour wanted at every pixel, before the 16x16 palette limit."""
     cfg = FIELD.get(stage, {})
     ramps = dict(RAMP, **cfg.get('ramp', {}))
-    fam, tone, star = tones(index, cfg.get('light', 0.2), cfg.get('direction', 'centre'), cfg.get('roles'), cfg.get('flame'))
+    fam, tone, star, state = tones(index, cfg.get('light', 0.2), cfg.get('direction', 'centre'), cfg.get('roles'),
+                                   cfg.get('flame'), cfg.get('dither', 0))
     out = np.full(index.shape, BLACK, np.uint8)
     # White and grey highlights join the hue family that dominates their block.
     h, w = index.shape
@@ -201,7 +291,7 @@ def target_colours(index, stage):
             out[(fam == f) & (tone == t)] = ramp[t - 1]
     for c, v in STAR.items():
         out[star & (index == c)] = v
-    return out
+    return out, state
 
 
 def choose_palettes(target, extra=(), count=3, weight=0.5):
@@ -242,7 +332,7 @@ def choose_palettes(target, extra=(), count=3, weight=0.5):
 def _fit(keys, budget):
     """Merge the rarest patterns into their nearest neighbours until at most
     `budget` patterns (blank included) remain. The cost of a merge is the
-    number of changed pixels times the copies on screen."""
+    weighted number of changed pixels times the copies on screen."""
     if budget is None:
         return keys
     counts = {}
@@ -256,13 +346,19 @@ def _fit(keys, budget):
     alive = np.ones(len(names), bool)
     target = {k: k for k in names}
     n = np.array([counts[k] for k in names], np.float64)
-    diff = (arr[:, None, :] != arr[None, :, :]).sum(2).astype(np.float64)
+    # Changing a tone inside a shape is cheap; moving its outline (a drawn
+    # pixel lost to the sky or a pixel added to it) costs eight times more.
+    shape = arr > 0
+    tone = ((arr[:, None, :] != arr[None, :, :]) & shape[:, None, :] & shape[None, :, :]).sum(2)
+    outline = (shape[:, None, :] != shape[None, :, :]).sum(2)
+    diff = (tone + 8 * outline).astype(np.float64)
     np.fill_diagonal(diff, np.inf)
     total = len(names) + (blank not in counts)
     while total > budget:
         sub = np.where(alive[:, None] & alive[None, :], diff, np.inf)
         cost = sub * n[:, None]
         if blank in target:
+            # the blank tile never changes into another one
             cost[names.index(blank), :] = np.inf
         i, j = np.unravel_index(np.argmin(cost), cost.shape)
         if not np.isfinite(cost[i, j]):
@@ -294,8 +390,8 @@ def field_background(course, budget=None):
         index = np.pad(index, ((0, 0), (0, width - w)), constant_values=1)
         w = width
     cfg = FIELD.get(course.number, {})
-    target = target_colours(index, course.number)
-    palettes, assign = choose_palettes(target, cfg.get('extra', ()))
+    target, state = target_colours(index, course.number)
+    palettes, assign = choose_palettes(target, cfg.get('extra', ()), weight=cfg.get('weight', 0.5))
     slot = np.zeros(target.shape, np.uint8)
     pal_px = np.repeat(np.repeat(assign, 16, 0), 16, 1)
     for p, pal in enumerate(palettes):
@@ -307,15 +403,16 @@ def field_background(course, budget=None):
     cells = index.reshape(h // 8, 8, w // 8, 8).transpose(0, 2, 1, 3).reshape(h // 8, w // 8, 64)
     tiles = slot.reshape(h // 8, 8, w // 8, 8).transpose(0, 2, 1, 3).reshape(h // 8, w // 8, 64)
     cell_pal = np.repeat(np.repeat(assign, 2, 0), 2, 1)
+    cell_light = state.reshape(h // 8, 8, w // 8, 8).max((1, 3))
     votes = {}
     for (y, x) in np.ndindex(cells.shape[:2]):
-        key = (cells[y, x].tobytes(), int(cell_pal[y, x]))
+        key = (cells[y, x].tobytes(), int(cell_pal[y, x]), int(cell_light[y, x]))
         votes.setdefault(key, {}).setdefault(tiles[y, x].tobytes(), 0)
         votes[key][tiles[y, x].tobytes()] += 1
     winner = {k: max(v.items(), key=lambda kv: kv[1])[0] for k, v in votes.items()}
     keys = np.empty(cells.shape[:2], object)
     for (y, x) in np.ndindex(keys.shape):
-        keys[y, x] = winner[(cells[y, x].tobytes(), int(cell_pal[y, x]))]
+        keys[y, x] = winner[(cells[y, x].tobytes(), int(cell_pal[y, x]), int(cell_light[y, x]))]
     keys = _fit(keys, budget)
     patterns = {bytes(16): 0}
     grid = np.zeros(cells.shape[:2], np.uint16)
