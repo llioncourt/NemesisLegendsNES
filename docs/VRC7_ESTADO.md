@@ -12,7 +12,8 @@ Desde 16/12/2026 o projeto segue a ROM VRC7 do Codex (mapper 85, EverDrive N8 or
 | CP0029 | `7e8b9ea` | `6fb5cc53…` (mesma ROM) | Correção do vendor versionada, teste rápido no ares_sf e este documento |
 | CP0030 | `2cd5e65` | `41cd23a8…` | Silicon Forge também dentro do Salamander e do Nemesis 3, pelo Konami Code |
 | CP0031 | `ca99d2c` | `ff2afe19…` | Trocas de CHR por faixa dentro do apagamento horizontal: somem as linhas pontilhadas nos campos do Nemesis 3 e nos filmes do Salamander e do Nemesis 3 |
-| CP0032 | (este commit) | `f8de786e…` | Passos da nave calculados por eixo (duas rampas de 32 entradas no lugar de quatro tabelas de 128): o banco 36 passa de 12 para 452 bytes livres, com o movimento idêntico |
+| CP0032 | `42d46fc` | `f8de786e…` | Passos da nave calculados por eixo (duas rampas de 32 entradas no lugar de quatro tabelas de 128): o banco 36 passa de 12 para 452 bytes livres, com o movimento idêntico |
+| CP0033 | `44fd1dd` | `80fa5c69…` | Campo 1 do Salamander no padrão Gradius II: rocha com luz rosa-clara no meio de cada célula, corpo salmão e borda vermelho-escura, rachaduras do MSX mantidas (aprovado pelo dono; detalhes em `docs/vrc7/arte-sal.md`) |
 
 ## Como compilar fora do Windows
 
