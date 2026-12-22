@@ -481,6 +481,17 @@ def main():
     shared=shared_sprite_pages(ship_page[0],fifth_page,seventh_page,eighth_page)
     shared.update({ship_page[1]+3:ship_page[0]+3,59:47,60:46,
                    sequel_page:ship_page[0],second_page:ship_page[0],second_page+3:sequel_page+3})
+    # A stage set whose own sprites all went to its third page keeps the second
+    # page equal to the ship sheet's: the OBJ register maps it there, and the
+    # physical page stays empty and out of the story atlas, free for new art.
+    reserved_chr=[]
+    for base in (fifth_page,fifth_page+4,seventh_page,seventh_page+4,eighth_page):
+        for k in (1,2):
+            p,canonical=base+k,ship_page[0]+k
+            if p not in shared and chrrom[p*1024:(p+1)*1024]==chrrom[canonical*1024:(canonical+1)*1024]:
+                shared[p]=canonical;reserved_chr.append(p)
+    import latis_fields as latis_module
+    latis_module.OBJ_ALIAS=dict(shared)
     p4_const+=db('p4_obj_pages',[shared.get(p,p) for p in p4_obj_regs])
     data=BankData()
     unique=compile_rooms(rooms,chrrom,data)
@@ -704,7 +715,7 @@ def main():
         if any(p in (r['chr_page'],r['chr_tail'],r['chr_tail']+1) for r in rooms):
             raise ValueError(("Sprite page is also a terrain register",p))
         chrrom[p*1024:(p+1)*1024]=bytes(1024)
-        spares.append((p,1,64))
+        if p not in reserved_chr:spares.append((p,1,64))
     cinema_tables,cinema_proof,logo,atlas=compile_cinema(chrrom,data,db,spares,requests,list(dict.fromkeys(logo_art()[0].values())))
     # A story shot may already point at a transparent cell in an older field.
     scenic={(pages[t//64],t%64) for screen,pages in cinema_proof["expected"] for t in set(screen[:960])}
@@ -926,6 +937,7 @@ def main():
                 "player_rom":cartridge("NES","salamander")[0]["sha256"],
                 "nes_score_voices":nes_voices_used,"first_ending":ending_meta,"second_core":core_meta,"sequel_maps":[{"msx_internal_stage":r["native_stage"],"columns":r["width"],"mounts":len(r["mounts"])} for r in next_worlds],"second_stage":{"msx_internal_stage":1,"world_columns":second["width"],"terrain_start":second["tile_start"],"terrain_stop_exclusive":second["tile_stop"],"solid_tile_limit":second["collision_limit"],"turret_spawns":len(second["mounts"]),"nes_turret_and_projectile_poses":turret_ids},"nemesis2_briefing":brief_meta,"nemesis2_music":fm_report,"nemesis_sccplus":kgc_report,"chapter_menu_type":menu_letters,"briefing_player_sources":zoom_ids,"fortress":fortress_meta,"first_nemesis_routes":routes,"ship_pose_count":len(proof),"player_poses":proof,"encounter_poses":enemy_ids}
         report["prg_space"]=prg_space(data,aux_data,labels,prg)
+        report["chr_free_pages"]=[p for p in reserved_chr if not any(chrrom[p*1024:(p+1)*1024])]
         report["field_effects_audit"]=verify_field(rom,labels,5+len(data.pages),rooms,routes,temp)
         report["revision_audit"]=verify_revision(rom,labels,5+len(data.pages),report,temp)
         report["combat_audit"]=verify_combat(rom,labels,5+len(data.pages),report,temp)

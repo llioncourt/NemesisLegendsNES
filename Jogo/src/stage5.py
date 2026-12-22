@@ -276,8 +276,12 @@ def guns_art():
         lookup.append(seq)
     return images,lookup
 
-def pack_actors(room,palette,objects,protected,pictures,*,allow_background=True,background_pairs=None):
-    """An 8x16 OAM entry may select either resident 4 KiB pattern table."""
+def pack_actors(room,palette,objects,protected,pictures,*,allow_background=True,background_pairs=None,prefer=None):
+    """An 8x16 OAM entry may select either resident 4 KiB pattern table.
+
+    prefer: an OBJ page (0-2) whose free pairs are filled before the others, so
+    that a set whose own sprites fit in it leaves the other pages equal to the
+    sheet it was copied from (build.py then maps them to that sheet)."""
     bg=bytearray(room['chr'])
     obj=bytearray(objects)
     sheets=(bg,obj)
@@ -285,6 +289,7 @@ def pack_actors(room,palette,objects,protected,pictures,*,allow_background=True,
     free=[];installed={}
     for which,sheet in enumerate(sheets):
         choices=background_pairs if which==0 and background_pairs is not None else range(FIRST_PAIR if which==0 else 96)
+        if which==1 and prefer is not None:choices=sorted(choices,key=lambda pair:(pair//32!=prefer,pair))
         for pair in choices:
             segment=bytes(sheet[pair*32:pair*32+32])
             if (which==0 and allow_background and not any(segment) and pair>0) or (which==1 and pair not in protected):
@@ -350,7 +355,8 @@ def compile_fifth(room,palette,objects,protected,db):
     carried={t//2 for _,t,_,_ in early[16] if t&1}
     late_base=bytearray(objects)
     for pair in carried:late_base[pair*32:pair*32+32]=obj[pair*32:pair*32+32]
-    late,formation=pack_actors(room,palette,late_base,protected|carried,[im for _,im in art[17:49]])
+    # The later hold's own sprites fit in the third OBJ page, so its second page stays the ship sheet's.
+    late,formation=pack_actors(room,palette,late_base,protected|carried,[im for _,im in art[17:49]],prefer=2)
     poses=early[:17]+formation+early[17:]
     shapes=descriptors('s5_shapes',poses,db)
     gs=[];starts=[]
