@@ -90,3 +90,29 @@ fifth_bud_shot:
  lda #FIFTH_SCENE
  sta $9000
  rts
+; Fields 1-4 recompute E111 before any producer of the update reads it
+; (A = room on entry and on return). n1_velocity also serves fields 6-8.
+first_rank:
+ cmp #4
+ bcs @done
+ lda #SIXTH_BANK
+ sta $9000
+ jsr n1_rank
+ jsr n1_velocity
+ lda room
+@done:
+ rts
+; Actor-bank callers of the stage 6 bank E111 routines (X is kept).
+ring_speed:
+ lda #SIXTH_BANK
+ sta $9000
+ jsr n1_ring_speed
+ jmp actor_back
+walker_clock:
+ lda #SIXTH_BANK
+ sta $9000
+ jsr n1_walker_clock
+actor_back:
+ ldy #ACTOR_BANK
+ sty $9000
+ rts

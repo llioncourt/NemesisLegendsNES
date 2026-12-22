@@ -8,6 +8,7 @@ cartridge table in docs/vrc7/n1-formacoes.md for fields 1 and 2.
 import struct
 
 from n1_formations import formations, N1_WITHHELD, cart_x, cart_y
+from n1_rank_audit import RAM
 
 
 def verify(rom, labels, end_bank):
@@ -73,10 +74,12 @@ def verify(rom, labels, end_bank):
             bytes([0xa9, actor, 0x8d, 0x00, 0x90]) + op(0x20, "s2_tick"),
             bytes([0xa9, third, 0x8d, 0x00, 0x90]) + op(0x20, "n1_field_tick"), op(0x20, "update_enemies"))
 
-    # 3. p00:$41EA: 64 updates of silence at every field (re)start, fixed difficulty 5.
+    # 3. p00:$41EA: 64 updates of silence at every field (re)start. The
+    # difficulty is no longer fixed here: n1_rank_audit checks E111.
     reset = code(actor, "s2_reset", "s2_rng")
-    require("s2_reset", reset, bytes([0xa9, f["startup_frames"]]) + op(0x8d, 0x7d4f),
-            bytes([0xa9, 5]) + op(0x8d, 0x6551))
+    require("s2_reset", reset, bytes([0xa9, f["startup_frames"]]) + op(0x8d, 0x7d4f))
+    if op(0x8d, 0x6551) in reset:
+        raise ValueError("s2_reset still fixes the difficulty")
 
     # 4. Tandas, p03:$A50E-$A5AF, through field_open_groups and s3_member.
     t = f["tanda"]
@@ -107,13 +110,13 @@ def verify(rom, labels, end_bank):
     g = f["groups"]
     walkers = code(third, "s4_walkers", "s4_ground_wave")
     require("s4_walkers", walkers, bytes([0xa9, g["bit2_left"]["count"]]),
-            bytes([0xa9, g["bit2_left"]["wait_base"] - 4*5]), op(0xb9, "s4_walk_y"),
+            op(0xad, RAM["n1_walk_gap"]), op(0xb9, "s4_walk_y"),
             bytes([0xa9, g["bit2_left"]["x"]]), bytes([0xa9, g["bit2_left"]["type"]]))
     if list(read(third, "s4_walk_y", 8)) != [cart_y(v) for v in g["bit2_left"]["rows"]]:
         raise ValueError("Ducker rows")
     wave = code(third, "s4_ground_wave", "s4_start_nodes")
     require("s4_ground_wave", wave, bytes([0xa0, g["bit3_bottom"]["count"]]),
-            bytes([0xa9, g["bit3_bottom"]["wait_base"] - 4*5]), bytes([0xa9, cart_y(g["bit3_bottom"]["y"])]),
+            op(0xad, RAM["n1_jump_gap"]), bytes([0xa9, cart_y(g["bit3_bottom"]["y"])]),
             bytes([0xa9, g["bit3_bottom"]["x"]]), bytes([0xa9, g["bit3_bottom"]["type"]]))
 
     stage1 = f["stages"][1]["sectors"]
@@ -130,7 +133,7 @@ def verify(rom, labels, end_bank):
         "type2_motion": "s7_turner in every field",
         "flier_x_offset": 8,
         "walkers": {"count": g["bit2_left"]["count"], "rows_nes": list(read(third, "s4_walk_y", 8)),
-                    "wait_at_difficulty_5": g["bit2_left"]["wait_base"] - 20},
+                    "wait": f"${g['bit2_left']['wait_base']:02X} - 4*E111"},
         "jumpers": {"count": g["bit3_bottom"]["count"], "y_nes": cart_y(g["bit3_bottom"]["y"]),
-                    "wait_at_difficulty_5": g["bit3_bottom"]["wait_base"] - 20},
+                    "wait": f"${g['bit3_bottom']['wait_base']:02X} - 4*E111"},
     }

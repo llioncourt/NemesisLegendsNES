@@ -62,7 +62,7 @@ def script_data(raw):
     def section(pc, n):
         return list(raw[pc-0x4000:pc-0x4000+n])
     kinds = byte(addr(0xa531,0x21)+3)
-    d = 5   # Same first-campaign difficulty as ordnance and the second field.
+    # The rush length, gaps and range follow E111 at run time (n1_rank.asm).
     ship_init = section(addr(0x8426,0x11),11)
     heights = section(addr(0x8435,0x21),4)
     end = addr(0x6e04,0x21)
@@ -76,12 +76,10 @@ def script_data(raw):
                 "S3_FLOCK_X":imm(0xa5f7,0x16),"S3_TRACK_X":imm(0xad42,0xfe),
                 "S3_TRACK_RANGE":imm(0xad4c,0xc6),"S3_TURN_X":imm(0xada4,0xfe),
                 "S3_RUSH_START":start,"S3_BOSS_COLUMN":end,
-                "S3_RUSH_TIME":(d+imm(0x83dd,0xc6))*imm(0x83e0,0x1e),
-                "S3_RUSH_GAP":imm(0x83ec,0xd6)-2*d,"S3_RUSH_SLOTS":imm(0x841a,0x06),
+                "S3_RUSH_SLOTS":imm(0x841a,0x06),
                 "S3_RUSH_X":ship_init[4],"S3_RUSH_HP":ship_init[8],"S3_RUSH_ACTIVE":ship_init[9],
                 "S3_RUSH_FIRST_SHOT":ship_init[7],"S3_RUSH_APPROACH":imm(0x84eb,0xfe),
-                "S3_RUSH_SHOT_GAP":imm(0x8690,0xd6)-2*d,"S3_RUSH_WARN":byte(0x866b),
-                "S3_RUSH_RANGE":0x60-4*d,"S3_RUSH_CAP":imm(0x847d,0xfe),
+                "S3_RUSH_WARN":byte(0x866b),"S3_RUSH_CAP":imm(0x847d,0xfe),
                 "S3_BULLETS":imm(0x8698,0x3e),"S3_FLOCK_VX":byte(0xad2f),"S3_ARC_VX":byte(0xad8e),
                 "S3_SHOT_VX":byte(0xadbf)}
     # One cycle for each small actor. The eight shapes precede the entry and shot shapes.

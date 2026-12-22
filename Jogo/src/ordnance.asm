@@ -111,13 +111,14 @@ fire_typed:
  rts
 
 bolt_component:
+ ; Fields 1-4 and 6-8 take the speed of their E111 (n1_velocity); field 5
+ ; and every later field keep the fixed table.
  lda room
- cmp #7
- beq @sixth
- cmp #6
- beq @sixth
- cmp #5
- beq @sixth
+ cmp #8
+ bcs @fixed
+ cmp #4
+ bne @sixth
+@fixed:
  lda aim_lo,y
  pha
  lda aim_hi,y

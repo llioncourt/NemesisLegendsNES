@@ -68,12 +68,13 @@ s3_tick:
  bne @regular
  inc s3_seen
  inc s2_storm
- lda #<S3_RUSH_TIME
+ lda n1_rush_time               ; p02:$83DA, both latched at the start
  sta s3_time
- lda #>S3_RUSH_TIME
+ lda n1_rush_time+1
  sta s3_time+1
- lda #S3_RUSH_GAP
+ lda n1_rush_gap
  sta s3_period
+ sta n1_reload
  rts
 @regular:
  jsr field_open_groups
@@ -297,7 +298,7 @@ s3_arm:
  jsr s3_random
  and #7
  clc
- adc #S2_SHOT_DELAY
+ adc s5_shoot_gap
  sta actor_timer,x
  rts
 
@@ -430,7 +431,7 @@ s3_rush:
  beq @drain
  dec s3_period
  bne @step
- lda #S3_RUSH_GAP
+ lda n1_reload
  sta s3_period
  jsr s3_spawn_body
  jmp @step
@@ -589,7 +590,7 @@ s3_body_step:
  bne @done
  lda s3_body_x,x
  sec
- sbc #S3_RUSH_RANGE
+ sbc n1_rush_range              ; p02:$858A
  bcs @compare
  eor #$ff
  clc
@@ -658,7 +659,7 @@ s3_gun:
 @reload:
  lda #0
  sta s3_gun_state,x
- lda #S3_RUSH_SHOT_GAP
+ lda n1_rush_shot               ; p02:$868C
  sta s3_gun_clock,x
 @done:
  rts
