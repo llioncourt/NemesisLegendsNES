@@ -211,6 +211,10 @@ Em `/home/claude/evidencia/n1-formacoes/` (fora do git):
 - `base_cp30_cp31.png`: o gravador com a ROM do CP0031 reproduz pixel a pixel as capturas do `ares_smoke` do CP0030 nas salas 2 a 7 (mesmo roteiro, mesmos comandos).
 - `antes/`, `depois/`, `antes_quieto/`, `depois_quieto/`: quadros, `cCsSS_spawns.tsv` (cada entrada), `cCsSS_distance.tsv` e o log de E/S de cada sala. `depois/n1_v2.nes` é a ROM final; as salas 2 a 7 foram gravadas com `n1_v1.nes`, que só difere na rotina das salas 0 e 1.
 
+### Integração
+
+A branch foi rebaseada sobre a `vrc7-n8` no CP0034 (`91404f1`, arte Gradius II das fases 2 e 4). Com isso o build passa com todas as auditorias e gera a ROM `31375e7a9b4567514e1bd42e0f17ad7745829d95d74480120d99b60464789043`. `tools/ares_smoke.py` nas salas 0:0 a 0:11 com essa ROM: as 12 passam (nenhuma tela congelada, nenhuma volta ao título, nenhuma escrita descontrolada na PPU). Contra as capturas do CP0030 (`smoke_cp0030_final.png`), as salas 7 a 11 saem idênticas nos três quadros; as salas 0 a 6 mudam de 0,4% a 5,5% dos pixels, pelas formações, pelo X +8 e, nas salas 1 e 3, também pela arte do CP0034.
+
 ## O que não foi feito
 
 - Tudo o que pede desenho novo nas salas sem CHR livre (tabela acima): o par e a fila da fase 1, os canhões das fases 1 a 4 e 9 a 12, as escotilhas das fases 1, 2 e 4, os cinco lançadores da fase 1 e os prêmios das fases bônus. A conta de pares por sala foi passada ao agente de espaço.
