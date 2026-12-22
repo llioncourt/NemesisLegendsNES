@@ -80,7 +80,8 @@ def artwork():
 
 def compile_seventh(room,palette,objects,protected,db):
     row,s,g,v,mounts,hatches,chasers=scenario()
-    art=artwork()
+    from g2_sprites import restyle_art
+    art=restyle_art(artwork(),palette=palette,flips=True)
     obj1,early=pack_actors(room,palette,objects,protected,[im for _,im in art[:8]],allow_background=False)
     obj2,late=pack_actors(room,palette,objects,protected,[im for _,im in art[8:]],allow_background=False)
     obj=obj1+obj2

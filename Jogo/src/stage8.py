@@ -51,6 +51,8 @@ def source():
 
 def compile_eighth(room,palette,objects,protected,db):
     row,s,events,stones,heights,child_ids,art = source()
+    from g2_sprites import restyle_art
+    art = restyle_art(art,palette=palette,flips=True)
     op = s.operand
     obj,poses = pack_actors(room,palette,objects,protected,[im for _,im in art])
     masks = []

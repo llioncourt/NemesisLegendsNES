@@ -321,10 +321,29 @@ def pack_actors(room,palette,objects,protected,pictures,*,allow_background=True,
     room['chr']=bytes(bg)
     return bytes(obj),poses
 
-def compile_fifth(room,palette,objects,protected,db):
-    bg,c,t,entries=compile_background(room,db)
+def fifth_art(palette):
+    """MSX actors and rising guns of the field, redrawn in the Gradius II style.
+
+    The redraw is voted per stored 8x16 piece (flips included), so the field
+    needs no more sprite patterns than the nearest-colour conversion.
+    """
+    from g2_sprites import restyle_art
     art=flying_art()
     guns,indices=guns_art()
+    gun_keys=[(f"msx-gradius/fase-5/gun-{i}",im) for i,im in enumerate(guns)]
+    # One ramp per object and MSX ink: the spiral and the three-piece enemy
+    # keep their colour variants apart, every gun extension shares one ramp.
+    def group(key):
+        if '/gun-' in key:return 'gun'
+        pat,ink=key.split('/')[-2:]
+        return {0xa:'spiral',0xb:'tracker',0xc:'shot',0xd:'triple',0xe:'triple',0xf:'obstacle'}[int(pat,16)>>4]+'/'+ink
+    groups={key:group(key) for key,_ in art+gun_keys if 'msx-' in key}
+    redrawn=restyle_art(art+gun_keys,palette=palette,flips=True,groups=groups)
+    return redrawn[:len(art)],[im for _,im in redrawn[len(art):]],indices
+
+def compile_fifth(room,palette,objects,protected,db):
+    bg,c,t,entries=compile_background(room,db)
+    art,guns,indices=fifth_art(palette)
     early_images=[im for _,im in art[:17]+art[49:]]
     obj,early=pack_actors(room,palette,objects,protected,early_images+guns)
     # An aimed projectile from the last organic wall may enter the first hold.

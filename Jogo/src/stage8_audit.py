@@ -170,10 +170,16 @@ def verify_eighth(n8,labels,end):
     expected_art.extend(formation(6,j,0x22,1)[1] for j in (0x16,0x18,0x17))
     expected_art.extend(im for _,im in stone_frames())
     expected_art.extend(formation(9,j,f,2)[1] for f in (0,128) for j in range(0x22,0x1d,-1))
+    native_count=len(expected_art)
     cyc=orig(word(0x5ef7),8)
     for n in sorted(set(cyc)):
         p=5*8192+((word(0x48cc)+4*n)&8191)
         expected_art.append(tile_image(vr,np.frombuffer(m[p:p+4],np.uint8).reshape(2,2),3,g.PALETA,True))
+    # Gradius II art rule (22/12/2026): the MSX hatchlings are compared after
+    # the same redraw the build applies (g2_sprites).
+    from g2_sprites import restyle_art
+    expected_art=[im for _,im in restyle_art([("nes" if i<native_count else "msx-",im) for i,im in enumerate(expected_art)],
+                                              palette=bytes(read(3,'sprite_palettes',16)),flips=True)]
     eq(read(bank,'s8_children',8),bytes(22+n-min(cyc) for n in cyc),'hatchling animation order')
     def mask_pixels(alpha):
         return bytes(sum(int(alpha[y,x+k])<<k for k in range(8)) for x in (0,8) for y in range(16))

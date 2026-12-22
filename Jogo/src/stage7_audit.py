@@ -129,6 +129,7 @@ def verify_seventh(n8,L,end):
     choice=formation(0x6d,64,0x23,7)[0]['source']['selector']
     g2keys.extend((0x6d,fc[p],0x23,7) for p in choice['record_files'])
     expected.extend(formation(*key)[1] for key in g2keys)
+    native_count=len(expected)
     for j in (0,3):
         loc=u16(0x425a)+7*6+j
         source=u16(loc)
@@ -150,6 +151,11 @@ def verify_seventh(n8,L,end):
         expected.append(tile_image(raw_vram,mat,14,g.PALETA,True))
         native_masks=bytes(sum(int(0<val<orig(0x9903)[0])<<x for x,val in enumerate(row)) for row in mat)
         equal(read(bank,L['s7_hatch_wall']+4*i,4),native_masks,'hatch collision')
+    # Gradius II art rule (22/12/2026): the MSX drawings derived above are
+    # compared after the same redraw the build applies (g2_sprites).
+    from g2_sprites import restyle_art
+    expected=[im for _,im in restyle_art([("nes" if i<native_count else "msx-",im) for i,im in enumerate(expected)],
+                                          palette=bytes(read(3,'sprite_palettes',16)),flips=True)]
     # Read the collision directory offset used by the actual actor dispatch.
     act=span(combat,'actor_test','local_interval')
     marker=ins(0x20,'seventh_pose')+bytes.fromhex('1869')

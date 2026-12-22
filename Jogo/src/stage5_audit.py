@@ -8,7 +8,7 @@ from PIL import Image
 from assets import RGB, SHIP_STATES, encode_background, tiles_nes
 from enemy_art import formation
 from flight_combat import opaque
-from stage5 import background_frames, flying_art, guns_art, native, scripts
+from stage5 import background_frames, fifth_art, native, scripts
 
 
 def verify_fifth(rom,labels,end_bank,report):
@@ -180,7 +180,8 @@ def verify_fifth(rom,labels,end_bank,report):
             if attr&64:actual=actual[:,::-1]
             if (attr&3)!=group or not np.array_equal(expected,actual):
                 raise ValueError(('OAM pixel colours',im.size,t,attr))
-    art=flying_art()
+    # The ROM is compared with the Gradius II redraw that the build packed.
+    art,guns,seqs=fifth_art(bytes(objpal))
     for i,(origin,im) in enumerate(art):
         parts=pose(fifth,'s5_shapes',i);wanted=source_ink(im)
         for page in ((0,1) if i==16 else (int(17<=i<49),)):
@@ -190,7 +191,6 @@ def verify_fifth(rom,labels,end_bank,report):
         bits=read(combat,pair(combat,'ink',m),32)
         silhouette={(x-8,y-8) for y in range(16) for x in range(16) if bits[(x//8)*16+y]>> (x%8)&1}
         if silhouette!=wanted:raise ValueError(('Weapon/cockpit silhouette',i,m))
-    guns,seqs=guns_art()
     for i,im in enumerate(guns):
         gun_parts=pose(scenery,'sc5_guns',i)
         if ink(gun_parts,objects[0])!=source_ink(im):raise ValueError(('Gun clipped pose',i))

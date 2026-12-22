@@ -110,7 +110,7 @@ def compile_stones(room, palette, row, rom, db):
     # Gradius II redraw of the MSX trackers (P0 20/22/02); the TMS ink above
     # stays the S2_TRACKER_INK constant used by the later fields.
     from g2_sprites import restyle_art
-    art = restyle_art(art,palette=room_palette)
+    art = restyle_art(art,palette=room_palette,shade=False)
     poses = pack_field_sprites(room,room_palette,[im for _,im in art])
     walls = schedule["wall_groups"]["triggers"]
     rain = schedule["end_rock_shower"]

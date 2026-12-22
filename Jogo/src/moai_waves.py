@@ -109,7 +109,8 @@ def script_data(raw):
 
 def compile_moai_waves(room,palette,raw,db):
     script,tables = script_data(raw)
-    art = source_art()
+    from g2_sprites import restyle_art
+    art = restyle_art(source_art(),palette=palette)
     poses = pack_field_sprites(room,palette,[im for _,im in art])
     # The common flight banks hold the pilot, bullets and 44 statue installations.
     # Stage-specific OAM points into the otherwise free portion of the field CHR.

@@ -19,6 +19,7 @@ Only colours change: the alpha channel of every picture is returned as it
 came, so collision masks and silhouette audits read the same pixels.
 """
 from collections import Counter
+import os
 
 import numpy as np
 from PIL import Image
@@ -55,16 +56,30 @@ def hue_family(rgb):
     return "magenta"
 
 
-def ramp_for(colours):
-    """Gradius II ramp of an object from the pixel count of its MSX inks."""
+def ramp_for(colours, palette=None):
+    """Gradius II ramp of an object from the pixel count of its MSX inks.
+
+    Warm inks (red, orange, yellow) against cool inks (blue, cyan, green),
+    white and grey being neutral: the larger side picks P1 20/27/16 or P0
+    20/22/02. Magenta organics take the Gradius II flesh ramp 36/24/04 when
+    the flight palette holds it.
+    """
     fam = Counter()
     for rgb, n in colours.items():
         fam[hue_family(rgb)] += n
-    main = fam.most_common(1)[0][0]
-    total = sum(fam.values())
-    warm = fam["red"] + fam["yellow"] + fam["magenta"]
-    # A warm ink on a fifth of the object (a red dome, a fuel tank) keeps it red.
-    return P1 if main in ("red", "yellow", "magenta") or warm * 5 >= total else P0
+    warm = fam["red"] + fam["yellow"]
+    cool = fam["blue"] + fam["cyan"] + fam["green"]
+    flesh = (0x36, 0x24, 0x04)
+    if fam["magenta"] > max(warm, cool) and palette is not None and _has(palette, flesh):
+        return flesh
+    if warm + fam["magenta"] > cool:
+        return P1
+    return P0
+
+
+def _has(palette, ramp):
+    p = bytes(palette)
+    return any(tuple(v & 63 for v in p[4 * k + 1:4 * k + 4]) == ramp for k in range(4))
 
 
 def _shift(a, dy, dx, fill=False):
@@ -210,20 +225,35 @@ def restyle(image, ramp=None, kind="craft"):
     return Image.fromarray(out, "RGBA")
 
 
-def tone_picture(image, ramp=None, kind="craft"):
+def shaded_quota(kind, lum):
+    """Tone shares of a class, shifted by the brightness of the MSX main ink.
+
+    Colour variants of one MSX drawing (dark, medium and light red, or the
+    blue, cyan and white flashes of a shot) land on one Gradius II ramp; the
+    shares keep them apart: a white ink is mostly light, a dark ink mostly
+    dark.
+    """
+    dark, light = QUOTA.get(kind, QUOTA["craft"])
+    shift = (lum - 140.0) / 200.0
+    return (min(0.70, max(0.15, dark - shift)), min(0.60, max(0.05, light + shift)))
+
+
+def tone_picture(image, ramp=None, kind="craft", palette=None, shade=True):
     """Tones (0-3) and ramp of one MSX RGBA picture."""
     px = np.asarray(image.convert("RGBA"))
     opaque = px[:, :, 3] != 0
     rgb = [tuple(int(v) for v in p) for p in px[:, :, :3][opaque]]
     colours = Counter(rgb)
-    ramp = ramp or ramp_for(colours)
+    ramp = ramp or ramp_for(colours, palette)
     index = {c: i for i, c in enumerate(colours)}
     ink = np.zeros(opaque.shape, np.int32)
     ys, xs = np.nonzero(opaque)
     for y, x, c in zip(ys, xs, rgb):
         ink[y, x] = index[c]
     luma = {i: 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] for c, i in index.items()}
-    return tones(ink, opaque, luma, QUOTA.get(kind, QUOTA["craft"])), ramp
+    main = index[colours.most_common(1)[0][0]]
+    quota = shaded_quota(kind, luma[main]) if shade else QUOTA.get(kind, QUOTA["craft"])
+    return tones(ink, opaque, luma, quota), ramp
 
 
 def _old_piece(part, colours):
@@ -245,7 +275,27 @@ def _orient(a, flip):
     return [a, a[:, ::-1], a[::-1], a[::-1, ::-1]][flip]
 
 
-def restyle_art(art, kind="craft", ramps=None, palette=None, flips=False):
+def group_ramps(art, groups, palette=None):
+    """One ramp for every frame of an object: groups maps key -> object name."""
+    counts = {}
+    for key, picture in art:
+        if key not in groups:
+            continue
+        px = np.asarray(picture.convert("RGBA"))
+        seen = Counter(tuple(int(v) for v in p) for p in px[:, :, :3][px[:, :, 3] != 0])
+        counts.setdefault(groups[key], Counter()).update(seen)
+    chosen = {g: ramp_for(c, palette) for g, c in counts.items()}
+    return {key: chosen[g] for key, g in groups.items() if g in chosen}
+
+
+# Tones already given to a stored piece, by (flight palette, canonical 2-bit
+# piece): a piece that two fields share keeps one drawing, so a shared OBJ
+# sheet stores it once, and an audit that redraws the same art reads the
+# same tones.
+_FIXED = {}
+
+
+def restyle_art(art, kind="craft", ramps=None, palette=None, flips=False, groups=None, shade=True):
     """Restyle the MSX entries of a list of (source key, picture).
 
     With the flight sprite palette, every 8x16 piece that the nearest-colour
@@ -253,7 +303,9 @@ def restyle_art(art, kind="craft", ramps=None, palette=None, flips=False):
     once: its tones are the majority of the tones of all its copies, so the
     redraw never needs more sprite patterns than the MSX conversion did.
     """
-    ramps = ramps or {}
+    ramps = dict(ramps or {})
+    if groups:
+        ramps.update({k: v for k, v in group_ramps(art, groups, palette).items() if k not in ramps})
     chosen = [i for i, (key, _) in enumerate(art) if "msx-" in key or key.startswith("MSX/")]
     if not chosen:
         return list(art)
@@ -269,7 +321,7 @@ def restyle_art(art, kind="craft", ramps=None, palette=None, flips=False):
     for i in chosen:
         key, picture = art[i]
         px = np.asarray(picture.convert("RGBA"))
-        tone, ramp = tone_picture(picture, ramps.get(key), kind)
+        tone, ramp = tone_picture(picture, ramps.get(key), kind, palette, shade)
         pieces = []
         for y in range(0, px.shape[0], 16):
             for x in range(0, px.shape[1], 8):
@@ -278,21 +330,75 @@ def restyle_art(art, kind="craft", ramps=None, palette=None, flips=False):
                     continue
                 old = _old_piece(part, colours)
                 canon, flip = _canonical(old, flips)
+                pieces.append((y, x, canon, flip))
+                if (bytes(palette), canon) in _FIXED:
+                    continue
                 acc = votes.setdefault(canon, np.zeros((16, 8, 4), np.int64))
                 t = _orient(tone[y:y + 16, x:x + 8], flip)
                 np.add.at(acc, (np.arange(16)[:, None], np.arange(8)[None, :], t), 1)
-                pieces.append((y, x, canon, flip))
         jobs.append((i, key, px, ramp, pieces))
+    for canon, acc in votes.items():
+        # Majority of the copies; ties prefer mid, then dark, then light.
+        _FIXED[bytes(palette), canon] = np.array([2, 3, 1], np.uint8)[acc[:, :, [2, 3, 1]].argmax(axis=2)]
     out = list(art)
     for i, key, px, ramp, pieces in jobs:
         new = px.copy()
         for y, x, canon, flip in pieces:
-            acc = votes[canon]
             mask = _orient(np.frombuffer(canon, np.uint8).reshape(16, 8), flip) != 0
-            tone = np.array([2, 3, 1], np.uint8)[acc[:, :, [2, 3, 1]].argmax(axis=2)]
-            tone = _orient(tone, flip)
+            tone = _orient(_FIXED[bytes(palette), canon], flip)
             block = new[y:y + 16, x:x + 8]
             for t, code in zip((1, 2, 3), ramp):
                 block[:, :, :3][mask & (tone == t)] = RGB[code & 63]
         out[i] = (key, Image.fromarray(new, "RGBA"))
+    folder = os.environ.get("NL_G2_GALLERY")
+    if folder:
+        # Evidence sheets: MSX / nearest colour / Gradius II, one per call.
+        os.makedirs(folder, exist_ok=True)
+        name = art[chosen[0]][0].replace("/", "_")[:60]
+        gallery(art, out, palette, os.path.join(folder, f"{len(os.listdir(folder)):02d}_{name}.png"))
     return out
+
+
+def packed_look(image, palette):
+    """What the nearest-colour packer shows for a picture: per 8x16 piece the
+    sprite palette with the least error, per pixel the nearest slot."""
+    colours = RGB[np.array(list(palette)) & 63].astype(np.int32).reshape(4, 4, 3)[:, 1:]
+    px = np.array(image.convert("RGBA"))
+    out = px.copy()
+    for y in range(0, px.shape[0], 16):
+        for x in range(0, px.shape[1], 8):
+            part = px[y:y + 16, x:x + 8]
+            mask = part[:, :, 3] != 0
+            if not mask.any():
+                continue
+            err = ((part[:, :, :3].astype(np.int32)[:, :, None, None, :] - colours) ** 2 * [3, 5, 2]).sum(axis=4)
+            g = int(err.min(axis=3)[mask].sum(axis=0).argmin())
+            col = colours[g][err[:, :, g].argmin(axis=2)]
+            sub = out[y:y + 16, x:x + 8]
+            sub[:, :, :3][mask] = col[mask]
+    return Image.fromarray(out, "RGBA")
+
+
+def gallery(art, new, palette, path, zoom=4, per_row=12):
+    """Rows of MSX original, nearest-colour conversion and Gradius II redraw."""
+    idx = [i for i, (k, _) in enumerate(art) if "msx-" in k or k.startswith("MSX/")]
+    rows = []
+    for s in range(0, len(idx), per_row):
+        chunk = idx[s:s + per_row]
+        rows += [[art[i][1] for i in chunk], [packed_look(art[i][1], palette) for i in chunk],
+                 [packed_look(new[i][1], palette) for i in chunk]]
+    if not rows:
+        return
+    width = max(sum(im.width * zoom + 8 for im in r) for r in rows) + 8
+    height = sum(max(im.height for im in r) * zoom + 8 for r in rows) + 8
+    sheet = Image.new("RGB", (width, height), (60, 60, 90))
+    y = 4
+    for r in rows:
+        x = 4
+        for im in r:
+            tile = Image.new("RGB", im.size, (24, 24, 32))
+            tile.paste(im, (0, 0), im)
+            sheet.paste(tile.resize((im.width * zoom, im.height * zoom), Image.NEAREST), (x, y))
+            x += im.width * zoom + 8
+        y += max(im.height for im in r) * zoom + 8
+    sheet.save(path)

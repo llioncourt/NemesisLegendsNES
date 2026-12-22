@@ -133,7 +133,12 @@ def compile_stage4(room,palette,raw,row,ink,db):
     field_palette = bytearray(palette)
     field_palette[14] = ink
     from g2_sprites import restyle_art
-    art = restyle_art(source_art(raw,row),palette=field_palette)
+    source = source_art(raw,row)
+    # Frames of one object keep one ramp: trackers, formation ship, the five
+    # extension steps of the cannon and the two shots.
+    groups = {key:('tracker' if '/inimigos/' in key else 'formation' if key.endswith(('8E5F','8E6B'))
+                   else 'shot' if '/p00/' in key else 'cannon') for key,_ in source if 'msx-' in key}
+    art = restyle_art(source,palette=field_palette,groups=groups,shade=False)
     poses = pack_field_sprites(room,field_palette,[im for _,im in art])
     text = ''.join(f'{k} = {v}\n' for k,v in constants.items())
     text += ''.join(db(k,v) for k,v in tables.items())
