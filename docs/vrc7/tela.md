@@ -77,13 +77,43 @@ Evidência visual (fora do git, em `/home/claude/evidencia/tela/`):
 
 O banco 36 ficou apertado. Código frio que pode sair dali se for preciso: `lat_window` e `lat_window_table` (50 bytes) e `lat_meter` (só no início do campo).
 
+## Depois da CP0041 (22/12, tarde)
+
+### Linhas do painel no Salamander e no Nemesis 3 (`21f2dba`)
+
+O painel desses dois capítulos saía 2 linhas acima do do *Nemesis* (linhas 222 e 230, não 224 e 232). O corte do painel escrevia `$20` em `$2006`, e o bit 13 do endereço é o bit 1 da linha fina: o painel começava na terceira linha da fileira. Agora o byte alto é 0 (com espelhamento de uma tela só, qualquer tabela de nomes é a página B). O `hud_audit` relê esse corte no banco 36. Medido no ares_sf: painel nas linhas 224 a 238 nos campos 1 e 3 do *Salamander* e no campo 2 do *Nemesis 3*, como no *Nemesis*; quadros perdidos iguais (193, 226 e 181).
+
+### Inimigos até a borda nos campos verticais do Salamander (`9e491a5`)
+
+Decisão do dono: nos campos verticais (2, 3 e 6), em que a janela mostra o mapa até a linha 207, os inimigos são desenhados até a 207 e saem na 216 (no MSX, desenhados até a 168 e retirados na 176). Os campos horizontais e o *Nemesis 3* continuam com 168 e 176. Os dois limites são linhas novas de `lat_window_table`. No ares_sf, campo 2: há sprites com o topo entre as linhas 168 e 207 em 732 de 1 200 quadros (antes 281, só a nave). Quadros perdidos: campo 2, 243 e 244; campo 3, 226 e 229. Imagem: `APROVAR_inimigos_ate_a_borda.png`.
+
+Ainda param na 168 nos campos verticais, à espera do dono: os tiros dos inimigos, o casco do Enigma e os itens escondidos.
+
+### Placar do Salamander (`9c0c183`)
+
+- Pontos do desmonte do MSX, em unidades de 100 pontos (o MSX mostra dois zeros a mais): inimigo abatido 1 (p02:8C8D, para o piloto do tiro), cápsula 5 (p02:97F8), chefe 100 (p02:9C22), núcleo da fase 7 500 (p12:A065). As peças do cenário (10, p02:8EA3), os blocos da fase 5 (10, p02:8F82) e os itens soltos pelos inimigos (30, p02:9909) não existem no port, então não pontuam.
+- No banco 36 cada evento só soma a sua parte em `lat_gain` (`lat_gain`, `lat_points`). Uma vez por quadro, `lat_score_tick` (no `COMBAT_BANK`) passa até 8 unidades para o placar.
+- O placar do primeiro piloto é o `score_bcd` do *Nemesis* e do *Nemesis 2*: a campanha continua somando. O recorde é o mesmo (`high_bcd`). O do segundo piloto fica em `score_bcd+3`, ainda sem lugar no painel (o painel de dois jogadores será o do *Salamander* do NES).
+- As cifras vão para a fileira 7 pelo `gofer_hud_upload`, cuja segunda escrita agora toma endereço e tamanho de `lat_window_table` (no *Nemesis 3*, o nome da casa marcada, como antes).
+- `lat_window` e `lat_meter` saíram do banco 36: `late_window.asm` no `ACTOR_BANK` e `late_panel.asm` (molde da linha de placar e código do placar) no `COMBAT_BANK`. Código que roda em `$C000` nunca troca `$9000`: uma versão que restaurava o banco antes do `rts` travou no ares_sf e foi corrigida antes do commit.
+- Auditoria: o `hud_audit` relê `lat_points` do banco 36 do cartucho pronto e confere cada valor com o `ld de,nnnn` do seu endereço na ROM do MSX.
+- ares_sf, campo 1: 600, 1 100 e 2 000 pontos nos quadros 300, 600 e 1 199, com o recorde ao lado. Imagem: `APROVAR_salamander_placar.png`. Quadros perdidos (antes e depois): campo 1, 193 e 193; campo 2, 244 e 244; campo 3, 229 e 232; *Nemesis 3* campo 2, 181 e 181.
+
+Espaço depois destes passos: banco 36 com 51 bytes livres (e 18 no vão fixo), banco 41 com 77 antes do rabo, banco 43 com 73, banco 34 com 65.
+
+### Pedidos do dono ainda abertos
+
+- Painel de dois jogadores do *Salamander*: o do *Salamander* do NES como ele é (`ESCOLHER_painel_2j_salamander.png` mostra o original). Com um jogador, o do *Gradius II*.
+- Medidor com a regra do MSX: a cápsula anda a caixa do medidor de quem a pegou e o jogador ativa quando quiser. O port não tem as armas do *Salamander* (o tiro é sempre o normal); é preciso portá-las.
+- Placar do *Nemesis 3*: proposta com o nome da casa marcada na linha 216 e o placar na 232 (`APROVAR_nemesis3_placar.png`). Pontos do desmonte: inimigo 1 (p01:6533), alvo de 16 pontos BCD 10 (p01:66F5), cápsulas 5 (p01:6A0D e 6A22), chefe 100 (p01:6BCD), parte de chefe 100 (p05:BC40).
+
 ## O que ficou faltando
 
-- Placar do *Salamander* e do *Nemesis 3*: esses ports não contam pontos. A linha de placar do *Salamander* mostra zeros; no *Nemesis 3* a linha 232 mostra o nome da casa marcada. A regra de pontos do MSX ainda precisa sair do desmonte.
-- Vidas do segundo piloto no *Salamander* com dois jogadores: o painel mostra só as do primeiro. Falta decidir onde ficam (o *Gradius II* não tem dois jogadores ao mesmo tempo).
+- Placar do *Nemesis 3* (ver acima). Vida extra por pontos do MSX: o port não tem; à espera do dono.
+- Vidas e placar do segundo piloto no *Salamander*: ficam no painel de dois jogadores do NES, ainda por fazer.
 - A casa marcada do *Nemesis 3* fica acesa, sem piscar.
 - Durante uma sala de chefe a faixa abaixo da janela fica preta (páginas em branco). Não vi uma sala de chefe no emulador nesta sessão: o teste mais longo (campo 5 do *Salamander*, 5 200 quadros) não chegou ao chefe.
 - O chão continuado não se refaz quando o campo rola para baixo ou para cima num campo horizontal (descida do campo 1 do *Salamander*): ele fica como estava até a próxima coluna.
 - Onde as duas últimas fileiras do campo são uma estrutura e não um chão (trilhos do campo 5 do *Nemesis 3*), a repetição mostra a estrutura de novo embaixo.
-- Regra de quando objetos somem: no *Salamander*, `lat_draw_actors` não desenha atores com y a partir de 168, a linha onde termina a janela do MSX. Nos campos verticais, com a janela de 26 fileiras, um inimigo que desce some na linha 168 com o mapa ainda visível até a 207. Não mudei a regra; fica para decisão do dono.
+- Nos campos verticais do *Salamander*, os tiros dos inimigos, o casco do Enigma e os itens escondidos ainda somem na linha 168.
 - O final do primeiro *Nemesis* (`flight_ending.py`) e as fontes dos menus ainda usam o medidor e os algarismos do *Gradius* dos EUA. Não fazem parte do painel do voo.
