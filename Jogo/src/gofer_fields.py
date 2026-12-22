@@ -8,6 +8,7 @@ from PIL import Image
 from assets import cartridge, encode_background
 from asset_nemesis3_terrain_motion import pixel_grid
 from extract_nemesis3_msx import Extractor, BANKS_6, BANKS_19, PAL, secret_entrances
+from gofer_style import STYLED, field_background
 
 
 @lru_cache(1)
@@ -124,6 +125,11 @@ def compile_courses(atlas,storage):
     for stage in range(1,12):
         f=course(stage)
         grid,attrs,sheet,palette=encode_background(f.image,max_tiles=None)
+        if stage in STYLED:
+            # Gradius II restyle (gofer_style). Its patterns are new in CHR,
+            # so it gets 90% of the direct conversion's tile count: the
+            # bands then take fewer free slots than before.
+            grid,attrs,sheet,palette=field_background(f,(int(grid.max())+1)*9//10)
         mapped=np.empty_like(grid,dtype=np.uint8)
         decks=[None]*12
         for band in range(12):
