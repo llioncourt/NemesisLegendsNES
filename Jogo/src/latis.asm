@@ -997,8 +997,38 @@ lat_frame:
 
 lat_controls:
  jsr lat_poll_pad
+ jsr lat_forge_keys
  and #$10
  jmp lat_pause_edge
+
+; A = pad 1 buttons pressed this frame, preserved. The Konami code opens
+; Silicon Forge here as menu_input does in the first two chapters.
+lat_forge_keys:
+ beq @done
+ pha
+ ldx menu_progress
+ cmp lat_forge_code,x
+ beq @right
+ ldx #0
+ cmp lat_forge_code
+ bne @store
+ inx
+@store:
+ stx menu_progress
+ pla
+@done:
+ rts
+@right:
+ inx
+ stx menu_progress
+ cpx #10
+ pla
+ bcc @done
+ lda #1
+ sta menu_debug
+ jmp late_forge_open
+lat_forge_code:
+ db $08,$08,$04,$04,$02,$01,$02,$01,$40,$80
 
 lat_poll_pad:
  lda lat_pad

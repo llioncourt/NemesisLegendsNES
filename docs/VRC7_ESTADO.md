@@ -9,7 +9,8 @@ Desde 16/12/2026 o projeto segue a ROM VRC7 do Codex (mapper 85, EverDrive N8 or
 | Base do Codex | `ec2e922` | `504dbf6e…` | Última ROM do Codex, recompilada aqui idêntica byte a byte |
 | CP0027 | `e52ec50` | `23b10a58…` | Salamander e Nemesis 3 em Chapters e no Stage Select, lançamento imediato |
 | CP0028 | `f730dae` | `6fb5cc53…` | `lat_film_get` passa a devolver N e Z do byte lido. Todas as imagens de filme do Salamander e do Nemesis 3 travavam o jogo escrevendo na PPU sem parar |
-| CP0029 | (este commit) | `6fb5cc53…` (mesma ROM) | Correção do vendor versionada, teste rápido no ares_sf e este documento |
+| CP0029 | `7e8b9ea` | `6fb5cc53…` (mesma ROM) | Correção do vendor versionada, teste rápido no ares_sf e este documento |
+| CP0030 | (este commit) | `41cd23a8…` | Silicon Forge também dentro do Salamander e do Nemesis 3, pelo Konami Code |
 
 ## Como compilar fora do Windows
 
@@ -41,9 +42,12 @@ Python 3.13 com numpy 2.2.6, Pillow 11.3.0, py65 1.2.0 e z80dis 1.0.6 gera a mes
 
 O ares_sf deve ser compilado com `CORES="fc;md"`: a versão de 19/12 chama `ares_sf_md_reset` e não linka só com o núcleo do Famicom.
 
+## Silicon Forge no Salamander e no Nemesis 3 (CP0030)
+
+`lat_forge_keys` (banco 36) confere o Konami Code no laço `lat_frame`. `late_forge_open` (banco 3, compartilhado) guarda a sala em `forge_late_room` ($07FA), refaz o mapa do kernel de voo como `start.asm` ($E000 = $C0, $8010 = 4), carrega a sala 0 sem mostrá-la e abre a COMMAND MENU. `forge_resume`, `forge_back` e `forge_retry` voltam para a sala guardada pelo `forge_launch_room`, sem zerar o inventário. STAGE SELECT, CHAPTERS e TITLE apagam `forge_late_room`. O PRG está no limite: com o rabo do banco 42 em $D8A0, sobram poucos bytes em todo o cartucho.
+
 ## O que falta, em ordem
 
-1. **Silicon Forge dentro do Salamander e do Nemesis 3.** O laço desses capítulos (`lat_frame`, banco 36 em $A000) não confere o Konami Code nem Select+B. Plano: ao completar o código, guardar a sala e trocar para o kernel de voo (como `start.asm`: $8000 = 3, $8010 = 4), abrir o menu e, no RESUME, voltar para a sala tardia pelo `latis_resume`. RETRY, BACK e RESUME precisam desse desvio; STAGE SELECT, CHAPTERS e TITLE já funcionam para as salas 28 a 45. O Nemesis 3 recomeça pelo `gofer_restart_col`. O Salamander não tem ponto de retomada próprio.
-2. **Formações do primeiro Nemesis.** O LEIA-ME do Codex registra que faltam formações inimigas e encontros intermediários. É preciso comparar a tabela de ondas do MSX, fase a fase, com o que o cartucho já monta.
-3. **Linhas pontilhadas na abertura do Nemesis 3.** Linhas horizontais atravessam a tela fora das imagens. A imagem estática renderizada da ROM não tem essas linhas, então a suspeita é a troca de CHR por faixa (`lat_film_shutter` e as interrupções).
-4. **Teste no N8 físico:** taxa de quadros, áudio do VRC7 e save. Só o dono pode fazer.
+1. **Formações do primeiro Nemesis.** O LEIA-ME do Codex registra que faltam formações inimigas e encontros intermediários. É preciso comparar a tabela de ondas do MSX, fase a fase, com o que o cartucho já monta.
+2. **Linhas pontilhadas na abertura do Nemesis 3.** Linhas horizontais atravessam a tela fora das imagens. A imagem estática renderizada da ROM não tem essas linhas, então a suspeita é a troca de CHR por faixa (`lat_film_shutter` e as interrupções).
+3. **Teste no N8 físico:** taxa de quadros, áudio do VRC7 e save. Só o dono pode fazer.

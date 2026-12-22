@@ -22,8 +22,8 @@ A compilação confere 116 imagens de voo, escudo, retorno, explosão e tiros co
 | Start | Pausar ou continuar. A pausa congela a ação e a música, toca o efeito de *Gradius* dos EUA e faz **PAUSE** piscar no centro da tela |
 | Start no controle 2 | Entrar no modo alternado. J2 assume depois da perda de uma vida de J1 |
 | Select + Start durante o voo | Abrir a seleção de capítulos |
-| ↑ ↑ ↓ ↓ ← → ← → B A durante o voo | Liberar e abrir o menu Silicon Forge |
-| Select + B | Reabrir o Silicon Forge após o código, até reiniciar o cartucho |
+| ↑ ↑ ↓ ↓ ← → ← → B A durante o voo | Liberar e abrir o menu Silicon Forge, nos quatro capítulos |
+| Select + B | Reabrir o Silicon Forge após o código, até reiniciar o cartucho. Em *Salamander* e *Nemesis 3*, use o código de novo |
 | A durante o prólogo internacional | Avançar um quadro da história |
 | Start durante uma sequência | Avançar até a próxima sequência |
 | ↑ ou ↓, A para confirmar, B para sair | Navegar nos menus de capítulos e Silicon Forge |
@@ -45,7 +45,7 @@ No título da V5, **New Game** inicia o primeiro *Nemesis*. **Continue** recuper
 | Chapters | Abre a seleção de capítulos: *Nemesis*, *Nemesis 2*, *Salamander* e *Nemesis 3* |
 | Title | Volta à apresentação da V5 |
 
-↑ e ↓ movem o cursor. ← e → ajustam o valor. A ou Start confirma, e B volta uma tela. Os ajustes de ritmo, música e tiro automático ficam na SRAM. A invencibilidade vale até ser desligada ou o cartucho ser reiniciado. [Tela do Silicon Forge reconstruída da ROM](build/silicon-forge.png)
+Em *Salamander* e *Nemesis 3*, o menu abre sobre o kernel dos dois primeiros capítulos, porque esses dois capítulos não guardam o estado do meio de um campo. Por isso **Resume**, **B** na primeira tela e **Retry** recomeçam o campo atual com as vidas e as armas que a nave tinha. Em *Salamander*, **Have Upgrade** ajusta Speed, Double ou Laser e Shield da nave do J1. Em *Nemesis 3*, as armas seguem o sistema próprio do capítulo, e **Have Upgrade** não tem efeito. ↑ e ↓ movem o cursor. ← e → ajustam o valor. A ou Start confirma, e B volta uma tela. Os ajustes de ritmo, música e tiro automático ficam na SRAM. A invencibilidade vale até ser desligada ou o cartucho ser reiniciado. [Tela do Silicon Forge reconstruída da ROM](build/silicon-forge.png)
 
 ## Fase 2 do primeiro Nemesis
 

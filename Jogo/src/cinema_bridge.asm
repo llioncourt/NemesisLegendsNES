@@ -14,6 +14,34 @@ latis_switch:
  stx $8010
  rts
 
+; Salamander and Nemesis 3 keep no snapshot of their field, so Silicon Forge
+; runs over the flight kernel (as start.asm boots it) on the first Nemesis
+; room, unseen behind the menu. RESUME and RETRY re-enter forge_late_room.
+late_forge_open:
+ sei
+ ldx #$ff
+ txs
+ lda room
+ sta forge_late_room
+ lda #$c0
+ sta $e000
+ lda #4
+ sta $8010                 ; flight kernel and its NMI at $A000
+ lda #0
+ sta room
+ sta cam
+ sta cam_hi
+ sta paused
+ jsr enter_room
+ lda #0
+ sta room_loaded
+ lda #FORGE_BANK
+ sta $9000
+ jsr forge_open_late
+ lda forge_late_room           ; Stage Select starts at the late field
+ sta forge_stage
+ jmp frame_loop
+
 lat_extra_slot:
  lda room
  cmp #28

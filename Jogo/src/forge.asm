@@ -51,15 +51,7 @@ menu_input:
 @forge:
  lda #2
 @open:
- pha
- jsr forge_remember_field
- lda #0
- sta menu_choice
- sta menu_progress
- sta action_edges
- sta menu_parent
- pla
- jmp forge_new_page
+ jmp forge_open_page
 
 forge_opened:
  lda forge_playing
@@ -243,6 +235,8 @@ forge_chapters_action:
  bne @late
  jsr forge_chapter_access
  bcc @idle
+ lda #0
+ sta forge_late_room
  jmp forge_story
 @late:
  ; Salamander and Nemesis 3 start at their first field with fresh upgrades.
@@ -411,16 +405,17 @@ forge_stage_action:
  rts
 
 forge_launch:
+ lda #0
+ sta forge_late_room          ; a new launch forgets a late room
+ lda forge_stage
+ cmp #SAL_ROOM
+ bcc forge_launch_room
+ jsr forge_late_state
+forge_launch_room:
  ldx player
  lda #0
  sta p7_ret,x
  lda forge_stage
- cmp #SAL_ROOM
- bcc @campaign
- jsr forge_late_state
- lda forge_stage
- jmp @room
-@campaign:
  cmp #27
  bne @room
  inc p7_ret,x
@@ -442,6 +437,10 @@ forge_launch:
  sta pilot_cp+2,x
  beq forge_load_room
 forge_retry:
+ lda forge_late_room
+ beq @field
+ jmp forge_late_return
+@field:
  ldx room
  lda cam_hi
  cmp checkpoint_hi,x
@@ -820,6 +819,7 @@ forge_stage_text:
 ; (lat_start sends 35 and above to gofer_begin).
 SAL_ROOM = 28
 N3_ROOM = 35
+forge_late_room = $7fa        ; late room to re-enter after the menu, 0 = none
 forge_chapter_first:
  db 0,SECOND_ROOM,SAL_ROOM,N3_ROOM
 forge_chapter_last:
@@ -874,6 +874,35 @@ forge_late_state:
  and #3
  sta lat_relic_seed
  rts
+
+; A = page. Shared by the flight kernel and the late-chapter entry.
+forge_open_page:
+ pha
+ jsr forge_remember_field
+ lda #0
+ sta menu_choice
+ sta menu_progress
+ sta action_edges
+ sta menu_parent
+ pla
+ jmp forge_new_page
+
+; Silicon Forge opened from Salamander or Nemesis 3 (late_forge_open). Have
+; Upgrade edits the Salamander pilot of player 1 through speed, weapon and
+; shield, the variables lat_fresh_state carries into that chapter.
+forge_open_late:
+ lda forge_late_room
+ cmp #N3_ROOM
+ bcs @page
+ lda lat_pspeed
+ sta speed
+ lda lat_pweapon
+ sta weapon
+ lda lat_pshield
+ sta shield
+@page:
+ lda #2
+ jmp forge_open_page
 
 ; Values are eight tiles wide. Single digits are intentionally unpadded.
 forge_number:
@@ -1161,6 +1190,27 @@ forge_remember_field:
  jmp forge_silence
 
 forge_resume:
+ lda forge_late_room
+ beq forge_field_resume
+; RESUME, BACK and RETRY after a late-chapter opening restart that field with
+; the lives and weapons it had. The Salamander pilot takes the Have Upgrade
+; values of player 1.
+forge_late_return:
+ sta forge_stage
+ cmp #N3_ROOM
+ bcs @launch
+ lda speed
+ and #7
+ sta lat_pspeed
+ lda weapon
+ sta lat_pweapon
+ lda shield
+ sta lat_pshield
+@launch:
+ lda #0
+ sta forge_late_room
+ jmp forge_launch_room
+forge_field_resume:
  jsr blank_field
  jsr forge_silence
  jsr forge_nt_address
