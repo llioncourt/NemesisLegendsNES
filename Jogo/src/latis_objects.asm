@@ -166,22 +166,20 @@ lat_pilots:
  rts
 
 lat_move_pilot:
- lda lat_pad,x
- and #15
- sta lat_scratch
  lda lat_pspeed,x
  asl a
  asl a
- asl a
- asl a
+ sta lat_scratch               ; speed*4: one ramp entry per speed and pad pair
+ lda lat_pad,x
+ and #3                        ; right, left
  ora lat_scratch
  tay
  clc
  lda lat_fx,x
- adc lat_dx_lo,y
+ adc lat_mx_lo,y
  sta lat_fx,x
  lda lat_shipx,x
- adc lat_dx_hi,y
+ adc lat_mx_hi,y
  cmp #8
  bcs @right
  lda #8
@@ -191,12 +189,18 @@ lat_move_pilot:
  lda lat_right_limit
 @move_x:
  sta lat_shipx,x
+ lda lat_pad,x
+ lsr a
+ lsr a
+ and #3                        ; down, up
+ ora lat_scratch
+ tay
  clc
  lda lat_fy,x
- adc lat_dy_lo,y
+ adc lat_my_lo,y
  sta lat_fy,x
  lda lat_shipy,x
- adc lat_dy_hi,y
+ adc lat_my_hi,y
  cmp #$e0                    ; negative movement over the top screen edge
  bcs @top
  cmp lat_top_limit

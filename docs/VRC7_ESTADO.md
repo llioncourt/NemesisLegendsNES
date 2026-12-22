@@ -11,7 +11,8 @@ Desde 16/12/2026 o projeto segue a ROM VRC7 do Codex (mapper 85, EverDrive N8 or
 | CP0028 | `f730dae` | `6fb5cc53…` | `lat_film_get` passa a devolver N e Z do byte lido. Todas as imagens de filme do Salamander e do Nemesis 3 travavam o jogo escrevendo na PPU sem parar |
 | CP0029 | `7e8b9ea` | `6fb5cc53…` (mesma ROM) | Correção do vendor versionada, teste rápido no ares_sf e este documento |
 | CP0030 | `2cd5e65` | `41cd23a8…` | Silicon Forge também dentro do Salamander e do Nemesis 3, pelo Konami Code |
-| CP0031 | (este commit) | `ff2afe19…` | Trocas de CHR por faixa dentro do apagamento horizontal: somem as linhas pontilhadas nos campos do Nemesis 3 e nos filmes do Salamander e do Nemesis 3 |
+| CP0031 | `ca99d2c` | `ff2afe19…` | Trocas de CHR por faixa dentro do apagamento horizontal: somem as linhas pontilhadas nos campos do Nemesis 3 e nos filmes do Salamander e do Nemesis 3 |
+| CP0032 | (este commit) | `f8de786e…` | Passos da nave calculados por eixo (duas rampas de 32 entradas no lugar de quatro tabelas de 128): o banco 36 passa de 12 para 452 bytes livres, com o movimento idêntico |
 
 ## Como compilar fora do Windows
 
@@ -42,6 +43,12 @@ Python 3.13 com numpy 2.2.6, Pillow 11.3.0, py65 1.2.0 e z80dis 1.0.6 gera a mes
 `python tools/ares_smoke.py ROM PASTA` abre o Silicon Forge pelo Konami Code, liga a invencibilidade, entra em cada uma das 46 salas pelo Stage Select e voa 2400 quadros atirando. Ele marca tela congelada, escrita descontrolada na PPU e volta ao título. Na ROM do CP0028, as 46 salas passaram.
 
 O ares_sf deve ser compilado com `CORES="fc;md"`: a versão de 19/12 chama `ares_sf_md_reset` e não linka só com o núcleo do Famicom.
+
+## Espaço no banco 36 (CP0032)
+
+As tabelas `lat_dx_lo/hi` e `lat_dy_lo/hi` (4 x 128 bytes, índice velocidade x 16 + bits do controle) vinham dos vetores do MSX multiplicados por 4 + velocidade. Esses vetores são separáveis: o passo horizontal só depende dos bits direita e esquerda, e o vertical só de baixo e cima, com o mesmo valor na diagonal. `lat_move_pilot` agora lê uma rampa de 32 entradas por eixo (`lat_mx_lo/hi`, índice velocidade x 4 + os dois bits do eixo), e os dois eixos usam a mesma rampa. O build confere as 8 velocidades x 16 combinações do controle contra os vetores do MSX e para se alguma diferir. A velocidade nunca passa de 7: o Salamander para em 7, o Silicon Forge usa `speed & 7` e o teto do Nemesis 3 (`gofer_gear_caps`) é 7.
+
+Prova no ares_sf: nos campos 1 e 3 do Salamander e no campo 1 do Nemesis 3, quadros 300, 1200 e 2399 idênticos à CP0031, com uma exceção de 8 pixels na linha 169 do campo 3 (a borda do corte do painel, que dependia de poucos ciclos). Os quadros perdidos não mudam: 268 no campo 3 nas duas ROMs, e a DMA de sprites cai nos mesmos quadros. O teste rápido passou nos 7 campos do Salamander e em 3 do Nemesis 3.
 
 ## Linhas pontilhadas nos campos e nos filmes (CP0031)
 
@@ -75,7 +82,7 @@ Decisão de 22/12 à tarde (opção C, sobre a montagem `salamander_opcoes_tela.
 
 O que isso exige, medido no CP0031:
 
-- Espaço de código: o banco 36 (kernel do Salamander e do Nemesis 3) tem 12 bytes livres, e o armazenamento de dados não tem nenhum trecho livre de 16 bytes.
+- Espaço de código: o banco 36 (kernel do Salamander e do Nemesis 3) tinha 12 bytes livres (452 desde a CP0032), e o armazenamento de dados não tem nenhum trecho livre de 16 bytes.
 - Um segundo corte de tela: o enfeite precisa rolar junto com o campo (rolagem X própria) e o painel não, então são dois cortes por quadro (fim do campo e começo do painel).
 - Placar: o Salamander e o Nemesis 3 portados só contam vidas (`lat_lives`); não existe pontuação. O placar pede a regra de pontos do MSX, tirada do desmonte.
 

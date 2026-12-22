@@ -313,9 +313,23 @@ def native_tables(decks,tracks,music_base,db):
         native=(v&1)*8+(v&2)*2+(v&4)//2+(v&8)//8
         y,x=struct.unpack('<hh',src.gfx.raw(src.game.word(0x8455)+4*native,4))
         vectors.append((x,y))
+    # Ship steps. The MSX vectors are separable: the horizontal step depends
+    # only on the left/right pad bits and the vertical one only on up/down.
+    # So the kernel reads one 32-entry ramp per axis, indexed by speed*4 and
+    # the two pad bits of that axis (lat_move_pilot), instead of four
+    # 128-entry tables. Every speed and pad pair is checked below.
+    steps={}
     for k,axis in enumerate('xy'):
-        for name,shift in (('lo',0),('hi',8)):
-            inc+=db('lat_d'+axis+'_'+name,[(v[k]*(1+src.game(0x8471)+level))>>shift&255 for level in range(8) for v in vectors])
+        full=[(v[k]*(1+src.game(0x8471)+level))&0xffff for level in range(8) for v in vectors]
+        ramp=[full[level*16+(c if axis=='x' else c<<2)] for level in range(8) for c in range(4)]
+        for level in range(8):
+            for pad in range(16):
+                c=pad&3 if axis=='x' else pad>>2&3
+                if full[level*16+pad]!=ramp[level*4+c]:raise ValueError(("Ship step not separable",axis,level,pad))
+        steps[axis]=ramp
+    inc+=db('lat_mx_lo',[s&255 for s in steps['x']])+db('lat_mx_hi',[s>>8 for s in steps['x']])
+    if steps['y']==steps['x']:inc+="lat_my_lo = lat_mx_lo\nlat_my_hi = lat_mx_hi\n"
+    else:inc+=db('lat_my_lo',[s&255 for s in steps['y']])+db('lat_my_hi',[s>>8 for s in steps['y']])
     return inc
 
 
