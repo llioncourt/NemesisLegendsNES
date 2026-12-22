@@ -37,6 +37,8 @@ strip_step=$b7
 beam_width=$6d00
 beam_phase=$6d09
 beam_capacity=$6d12
+near_lo=$7de7             ; x, y: the window widened by the 16x16 actor box
+near_hi=$7de9
 
 combat_launch:
  sta shot_type
@@ -708,10 +710,13 @@ special_path:
 
 ; One damage event per ordinary enemy. Solid terrain clips the query before
 ; this pass. A finite bullet is consumed by the nearest intersecting target.
+; A field actor whose centre row is outside near_bounds cannot pass
+; actor_test (local_interval), so it is skipped before the call.
 shoot_actors:
  lda #$ff
  sta nearest
  sta nearest_x
+ jsr near_bounds
  ldx #11
  lda combat_lava_present
  beq @scan
@@ -728,8 +733,16 @@ shoot_actors:
  cmp #33
  beq @next
  cmp #0
+ beq @next
+ lda enemy_y,x
+ cmp near_lo+1
+ bcc @next
+ cmp near_hi+1
+ beq @test
+ bcs @next
 @active:
  beq @next
+@test:
  jsr actor_test
  bcc @next
  lda profile

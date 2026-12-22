@@ -289,3 +289,23 @@ bolts_draw:
  dex
  bpl @loop
  rts
+
+; Shot scan of combat.asm (shoot_actors): local_interval, the first test of
+; actor_test, accepts a centre row c exactly when win_lo+1-7 <= c <=
+; win_hi+1+8, both clamped to the screen.
+near_bounds:
+ lda win_lo+1
+ sec
+ sbc #7
+ bcs @low
+ lda #0
+@low:
+ sta near_lo+1
+ lda win_hi+1
+ clc
+ adc #8
+ bcc @high
+ lda #255
+@high:
+ sta near_hi+1
+ rts
