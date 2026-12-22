@@ -37,6 +37,8 @@ strip_step=$b7
 beam_width=$6d00
 beam_phase=$6d09
 beam_capacity=$6d12
+near_lo=$7de7             ; x, y: the window widened by the 16x16 actor box
+near_hi=$7de9
 
 combat_launch:
  sta shot_type
@@ -213,6 +215,8 @@ combat_move:
  ora death
  ora forge_invincible
  bne @done
+ jsr pilot_window
+ jsr near_bounds
  ldx #11
  lda combat_lava_present
  beq @pilot
@@ -221,15 +225,32 @@ combat_move:
  cpx #12
  bcc @field_actor
  lda lava_live-12,x
+ beq @previous
+ ldy lava_x-12,x
+ lda lava_y-12,x
  jmp @check_actor
 @field_actor:
  lda enemy,x
  beq @previous
  cmp #P5_RAY
  beq @previous
+ ldy enemy_x,x
+ lda enemy_y,x
 @check_actor:
- beq @previous
- jsr actor_touches_pilot
+ ; Only an actor whose box meets the cockpit can pass actor_test.
+ cmp near_lo+1
+ bcc @previous
+ cmp near_hi+1
+ beq @row_met
+ bcs @previous
+@row_met:
+ cpy near_lo
+ bcc @previous
+ cpy near_hi
+ beq @touch
+ bcs @previous
+@touch:
+ jsr actor_test
  bcc @previous
  cpx #12
  bcc @harm
@@ -708,46 +729,64 @@ special_path:
 
 ; One damage event per ordinary enemy. Solid terrain clips the query before
 ; this pass. A finite bullet is consumed by the nearest intersecting target.
+; The scan order and every actor_test call that can succeed are unchanged;
+; actors whose 16x16 box misses the window are skipped before the call.
 shoot_actors:
  lda #$ff
  sta nearest
  sta nearest_x
+ jsr near_bounds
  ldx #11
  lda combat_lava_present
- beq @scan
+ beq @field
  ldx #23
-@scan:
- cpx #12
- bcc @normal
+@lava:
  lda lava_live-12,x
- jmp @active
-@normal:
+ beq @lava_next
+ lda lava_y-12,x
+ cmp near_lo+1
+ bcc @lava_next
+ cmp near_hi+1
+ beq @lava_row
+ bcs @lava_next
+@lava_row:
+ lda lava_x-12,x
+ cmp near_lo
+ bcc @lava_next
+ cmp near_hi
+ beq @lava_test
+ bcs @lava_next
+@lava_test:
+ jsr @try
+@lava_next:
+ dex
+ cpx #12
+ bcs @lava
+@field:
  lda enemy,x
+ beq @next
  cmp #P5_RAY
  beq @next
  cmp #33
  beq @next
- cmp #0
-@active:
- beq @next
- jsr actor_test
+ lda enemy_y,x
+ cmp near_lo+1
  bcc @next
- lda profile
- cmp #$ff
- bne @finite
- jsr kill_actor
- jmp @next
-@finite:
- lda actor_center_x
- cmp nearest_x
- bcc @closer
- bne @next
-@closer:
- sta nearest_x
- stx nearest
+ cmp near_hi+1
+ beq @row
+ bcs @next
+@row:
+ lda enemy_x,x
+ cmp near_lo
+ bcc @next
+ cmp near_hi
+ beq @test
+ bcs @next
+@test:
+ jsr @try
 @next:
  dex
- bpl @scan
+ bpl @field
  ldx nearest
  bmi @miss
  jsr kill_actor
@@ -755,6 +794,46 @@ shoot_actors:
  rts
 @miss:
  clc
+ rts
+@try:
+ jsr actor_test
+ bcc @done
+ lda profile
+ cmp #$ff
+ bne @finite
+ jmp kill_actor
+@finite:
+ lda actor_center_x
+ cmp nearest_x
+ bcc @closer
+ bne @done
+@closer:
+ sta nearest_x
+ stx nearest
+@done:
+ rts
+
+; local_interval accepts a centre c on an axis exactly when
+; win_lo-7 <= c <= win_hi+8, both clamped to the screen.
+near_bounds:
+ ldy #1
+@axis:
+ lda win_lo,y
+ sec
+ sbc #7
+ bcs @low
+ lda #0
+@low:
+ sta near_lo,y
+ lda win_hi,y
+ clc
+ adc #8
+ bcc @high
+ lda #255
+@high:
+ sta near_hi,y
+ dey
+ bpl @axis
  rts
 kill_actor:
  cpx #12
@@ -823,7 +902,7 @@ kill_actor:
  rts
 
 ; The cockpit overlaps the same enemy silhouette used for a weapon hit.
-actor_touches_pilot:
+pilot_window:
  lda shipx
  sec
  sbc #3
@@ -840,7 +919,7 @@ actor_touches_pilot:
  sta win_hi+1
  lda #$ff
  sta profile
- jmp actor_test
+ rts
 
 actor_center_x=$d1
 actor_center_y=$d2

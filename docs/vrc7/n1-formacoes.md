@@ -291,11 +291,64 @@ Valores por dificuldade (todos relidos do cartucho pronto pela auditoria):
 - Pior caso de `n1_rank`: 196 ciclos por atualização.
 - Espaço: banco 4 com 36 bytes a mais em uso (sobram 55), banco 41 com 151 (sobram 13 antes do rabo de dados), banco 45 com 23 (sobram 25), banco 53 com 1. No banco 55 saíram as tabelas de velocidade da fase 6 (563 bytes) e entrou `n1_rank` (209): sobram 361.
 
+### Quadros perdidos com a regra (antes da otimização da colisão)
+
+Com o gravador no modo de tiro e sem pegar nada, a dificuldade de cada sala vale a sala (0 na fase 1). Na sala 0 a carga cai em relação ao CP0039, porque a dificuldade 0 solta menos tiros e espaça mais os grupos que a dificuldade 5. Os números estão na tabela da seção seguinte, coluna "Com a regra".
+
 ### O que fica diferente do MSX
 
 - O erro de pontaria de `p01:$667E` (da dificuldade 7 em diante o MSX desvia o tiro com o registro R do Z80) não existe em nenhuma sala do cartucho, nem nas fases 5 a 8. Ficou de fora.
 - A sala 4 (fase 5) continua com a velocidade fixa da dificuldade 5 no tiro mirado e nos tiros dos brotos, como antes; o Big Core dessa sala usa a dificuldade da última atualização antes do chefe.
 - Coisas que no MSX saem do registro R e não da dificuldade continuam fixas: os passos de cada movimento do Big Core (8 a 11 no MSX, 11 no cartucho) e o tempo de caminhada do andarilho (45 a 76 no MSX, 45 no cartucho).
+
+## Teste de colisão dos tiros
+
+Decisão do dono (22/12): otimizar a colisão para que a fase 1 com tiro não perca mais quadros que o CP0038 (18,4%) e as salas 1 a 7 não piorem, com comportamento idêntico.
+
+### Onde estava o custo
+
+`tools/n1_colisao.py capturar` gravou 1 000 estados da memória da sala 0 no ares_sf (voo com tiro, um a cada 7 quadros). `n1_colisao.py comparar` roda `move_shots` (o passo de tiros, colisões e cabine de cada atualização) de duas ROMs a partir de cada estado com o interpretador de 6502 de `Jogo/src/n1_cpu.py`. Na ROM com a regra de dificuldade, o passo custa em média 9 719 ciclos por atualização (p90 11 973, máximo 16 666), um terço do quadro, quase sempre com 8 ou 9 tiros vivos. A maior parte vem de `shoot_actors`, que para cada tiro chama `actor_test` em todo inimigo vivo (3 163 ciclos no laço, 2 186 em `actor_test`, 1 174 em `local_interval`), e da cabine, que faz o mesmo uma vez por atualização.
+
+### O que mudou
+
+- `near_bounds` alarga a janela do tiro pela caixa de 16 x 16 do inimigo: `local_interval`, o primeiro teste de `actor_test`, só aceita um centro entre `win_lo - 7` e `win_hi + 8` (presos à tela). `shoot_actors` compara o centro de cada inimigo com esses limites e só chama `actor_test` dentro deles. A ordem da varredura, as chamadas de `actor_test` que podem acertar, a escolha do alvo mais próximo e as chamadas de `kill_actor` são as mesmas.
+- A cabine monta a janela da nave uma vez por atualização (`pilot_window`, os mesmos valores que `actor_touches_pilot` montava a cada inimigo) e usa o mesmo filtro.
+- Resultado no interpretador, nos mesmos 1 000 estados: média de 9 719 para 6 125 ciclos (p90 de 11 973 para 7 019, máximo de 16 666 para 8 451). Banco 43: 137 bytes a mais em uso, sobram 208.
+
+### Prova de que o comportamento não mudou
+
+- `Jogo/src/n1_collision_audit.py` (no build, chave `n1_collision_audit`) executa `near_bounds` e `local_interval` da ROM pronta e exige que `local_interval` aceite um centro exatamente quando ele está dentro dos limites: 115 422 combinações de janela e centro, com todas as bordas de tela. E confere que as duas varreduras testam os limites antes de chamar `actor_test`.
+- `tools/n1_colisao.py comparar`, ROM com a regra contra a ROM final: nos 1 000 estados, a memória depois de `move_shots` é igual byte a byte, fora as células de rascunho da colisão (página zero $90 a $D2, a pilha, `near_lo`/`near_hi` e o Y que `blast_spawn` guarda).
+- `tools/n1_acertos.py` voa a sala com a entrada escolhida pelo número da atualização do jogo (`ticks`), e não pelo quadro: assim uma ROM que perde menos quadros recebe exatamente a mesma entrada em cada atualização. A lógica roda a uma atualização a cada dois quadros, e o gravador guarda o estado de cada atualização (placar, as 12 vagas de inimigo com tipo, X e Y, os 9 tiros, as 10 balas inimigas e a nave) e cada acerto (mudança de placar ou de vaga). Resultado, ROM com a regra contra a ROM final:
+
+| Sala | Atualizações comparadas | Estados diferentes | Acertos registrados | Iguais | Quadros para as mesmas atualizações (antes, depois) |
+|---|---|---|---|---|---|
+| 0 | 5 123 (a fase 1 inteira, até a saída depois do Big Core) | 0 | 249 | sim | 14 683, 13 189 (6 000 atualizações) |
+| 1 | 3 001 | 0 | 235 | sim | 8 039, 7 782 |
+| 3 | 3 001 | 0 | 277 | sim | 8 415, 7 581 |
+
+Os registros estão em `/home/claude/evidencia/n1-formacoes/acertos/` (`antes_A` com a ROM da regra, `depois` com a final): `cCsSS_acertos.tsv` (atualização e acerto) e `cCsSS_estados.tsv` (o estado de cada atualização). Na sala 0, depois da atualização 5 123 o jogo sai para a viagem até a fase 2, onde o ritmo de uma atualização a cada dois quadros não vale e o gravador às vezes pega o estado no meio de uma atualização: ali 120 estados diferem só na posição dos tiros, e os acertos continuam iguais.
+
+### Quadros perdidos (`qa/lag.py`, quadros sem DMA de sprites durante o voo com tiro)
+
+Mesmo gravador e mesmos comandos de antes (`tools/n1_ares_formacoes.py`, modo de tiro, sem pegar nada):
+
+| Sala | Quadros de voo | CP0038 | Com a regra | Final |
+|---|---|---|---|---|
+| 0 | 7 000 | 1 285 (18,4%) | 1 549 (22,1%) | 436 (6,2%) |
+| 1 | 4 000 | 1 269 (31,7%) | 1 365 (34,1%) | 1 199 (30,0%) |
+| 2 | 2 400 | 874 (36,4%) | 839 (35,0%) | 796 (33,2%) |
+| 3 | 2 400 | 599 (25,0%) | 534 (22,2%) | 390 (16,2%) |
+| 4 | 2 400 | 637 (26,5%) | 679 (28,3%) | 483 (20,1%) |
+| 5 | 2 400 | 635 (26,5%) | 639 (26,6%) | 185 (7,7%) |
+| 6 | 2 400 | 877 (36,5%) | 896 (37,3%) | 812 (33,8%) |
+| 7 | 2 400 | 443 (18,5%) | 445 (18,5%) | 129 (5,4%) |
+
+Todas as salas do primeiro *Nemesis* perdem menos quadros que no CP0038. Como a ROM final perde menos quadros, no mesmo número de quadros ela anda mais no mapa que as outras; a comparação de comportamento é a da tabela anterior, por atualização.
+
+### Integração da regra de dificuldade e da colisão
+
+Sobre a `vrc7-n8` no CP0039 (`637bf1c`). A ROM só com a regra de dificuldade (`0bf3047`) é `eb6d209568f12fe7068445bd5eee7885a3b8054c8591d3d6a3929ad4a6a68b51`; a final, com a colisão, é `d71ee9ff5931e4eb3764d29ce88cd3950198c1ba07bcf22eea6b9563e37eaa6f`. O build passa com todas as auditorias. `tools/ares_smoke.py` nas salas 0:0 a 0:11 com a ROM final: as 12 passam (nenhuma tela congelada, nenhuma volta ao título, nenhuma escrita descontrolada). Não há mudança de arte: o que muda é o ritmo e a dificuldade, então não há imagem de antes e depois.
 
 ## O que não foi feito
 
