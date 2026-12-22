@@ -98,6 +98,9 @@ def audit_cart(rom, ref, labels, rooms, poses, evidence, temp, end_bank, sequel_
     want=ref[16+8192*3:16+8192*4]
     allowed=set(range(0x104,0x107))|set(range(0x16a,0x170))|set(range(0x196,0x199))|set(range(0x1b00,0x1b00+len((temp/"start.bin").read_bytes())))|{0x1ffa,0x1ffb,0x1ffe,0x1fff}
     modules=(temp/"flight.bin").read_bytes()
+    # LATIS_ARMS_BANK is assembled last and build.py moves it to bank 33.
+    arms=labels["latis_arms_end"]-labels["latis_arms"]
+    modules=modules[:len(modules)-arms]
     fixed_module=25*8192
     factory_end=fixed_module+1000+0x3500+92+28
     extensions=modules[fixed_module+1000:factory_end]
