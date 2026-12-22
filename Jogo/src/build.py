@@ -67,6 +67,8 @@ from revision_audit import verify_revision
 from combat_audit import verify_combat
 from hud import field_hud
 from flight_audit import audit_cart, labels_from_listing
+from n1_formations import formations as n1_formations, N1_WITHHELD
+from n1_formations_audit import verify as verify_n1_formations
 
 BANK = 8192
 MODULE_BANKS = 25
@@ -543,9 +545,15 @@ def main():
         masks.extend(block)
     score,nes_voices_used,track_ids,kgc_ids=assemble_score(rooms[:12],data,db)
     inc+=score
-    combat+=db("legacy_sectors",masks[:48])
+    # Every first-cartridge field runs the shared sector producers (s4_sector_tick),
+    # indexed by room. Room 0 has no art yet for the type 3 pair and the type 4
+    # row (no free tile pair in its pattern windows), so their bits stay off.
+    n1=n1_formations()
+    if [m for st in range(1,9) for m in n1["stages"][st]["sectors"]]!=list(masks):
+        raise ValueError("Sector masks differ between the catalogue and the disassembly")
+    masks=bytes(m&~N1_WITHHELD if i<16 else m for i,m in enumerate(masks))
     third_tables+=db("sectors",masks)
-    stone_tables+=db("stone_sectors",masks[16:32])
+    inc+=f"N1_STARTUP = {n1['startup_frames']}\n"
     if raw[0x303f:0x3045]!=bytes.fromhex("2101602244e0") or raw[7*8192+0x145:7*8192+0x14b]!=bytes.fromhex("366023343e06"):
         raise ValueError("Original transition timer")
     inc+=f"FADE_PERIOD = {raw[0x3041]}\nFADE_STEPS = {raw[7*8192+0x14a]}\n"
@@ -895,6 +903,7 @@ def main():
         report["stage5_audit"]=verify_fifth(rom,labels,5+len(data.pages),report)
         report["stage6_audit"]=verify_sixth(rom,labels,5+len(data.pages))
         report["stage7_audit"]=verify_seventh(rom,labels,5+len(data.pages))
+        report["n1_formations_audit"]=verify_n1_formations(rom,labels,5+len(data.pages))
         planet_report["readback"]=verify_planet(rom,labels,5+len(data.pages),planet_upper,second["planet_split"])
         report["nemesis2_first_planet"]=planet_report
         report["nemesis2_second_planet"]=dict(**p2_report,poses=p2_art,boss=boss2_evidence,readback=verify_second(rom,labels,5+len(data.pages),planet2,second_page,second_upper))

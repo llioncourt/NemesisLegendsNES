@@ -52,7 +52,7 @@ def verify_fifth(rom,labels,end_bank,report):
     if read(end_bank+5,'sectors',16,64)!=sectors or list(sectors)!=[0,1,3,3]+[0]*12:
         raise ValueError('Wrong MSX producers')
     contains(third,'s4_sector_tick','s4_walkers',entry(0x20,'field_open_groups'),
-             bytes([0xb9])+struct.pack('<H',labels['sectors']+64),entry(0x20,'fourth_fliers'))
+             bytes([0xb9])+struct.pack('<H',labels['sectors']),entry(0x20,'fourth_fliers'))
     contains(flight,'step_world','move_ship',entry(0x20,'fifth_tick'),entry(0x20,'encounter_end'))
     contains(flight,'fifth_tick','fifth_common',bytes([0xa9,fifth,0x8d,0,0x90])+entry(0x4c,'s5_tick'))
     contains(flight,'fifth_scene_step','fifth_restore',bytes([0xa9,scenery,0x8d,0,0x90])+entry(0x20,'sc5_tick'))

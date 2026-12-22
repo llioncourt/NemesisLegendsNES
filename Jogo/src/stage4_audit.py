@@ -120,7 +120,8 @@ def verify_fourth(rom,labels,end_bank,report,output):
     constants,expected=stage_source(source)
     tables={}
     for key,vals in expected.items():
-        tables[key]=list(read(third,key,len(vals)))
+        # The stage 4 masks are rows 48..63 of the room-indexed 'sectors' table.
+        tables[key]=list(read(third,labels['sectors']+48 if key=='s4_sectors' else key,len(vals)))
         if tables[key]!=vals:
             raise ValueError(('Stage 4 source table',key))
 
@@ -142,7 +143,7 @@ def verify_fourth(rom,labels,end_bank,report,output):
             bytes([0xc9,constants['S4_NODES']&255]),
             bytes([0xa9,constants['S4_DURATION']&255])+op(0x8d,0x7dc9),
             bytes([0xa9,constants['S4_DURATION']>>8])+op(0x8d,0x7dca))
-    require(third,'s4_sector_tick','s4_walkers',op(0x20,'field_open_groups'),op(0xb9,'s4_sectors'),
+    require(third,'s4_sector_tick','s4_walkers',op(0x20,'field_open_groups'),op(0xb9,'sectors'),
             op(0x20,'fourth_fliers'),op(0x20,'s4_walkers'),op(0x4c,'s4_ground_wave'))
     require(third,'s4_start_nodes','s4_nodes_tick',bytes([0xa9,constants['S4_NODE_HP']])+op(0x9d,0x7e00))
     require(third,'s4_nodes_tick','s4_rush',op(0x20,'bolt_slot'),bytes([0xa9,constants['S4_BOLT_VX']]),
