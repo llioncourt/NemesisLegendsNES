@@ -95,11 +95,11 @@ class BankData:
         # Once the 35 data windows are occupied, use the explicitly reserved
         # tails of switchable modules. The assembler checks each boundary.
         self.tails = {bank:(start,bytearray()) for bank,start in
-                      ((35,0xdfe0),(37,0xc930),(38,0xdd30),(40,0xdeb0),(41,0xdf40),
-                       (42,0xd8a0),(44,0xddd0),(45,0xd410),(46,0xdbd0),
+                      ((35,0xdfe0),(37,0xc930),(38,0xdd30),(40,0xdf00),(41,0xdf40),
+                       (42,0xdaa0),(44,0xddd0),(45,0xd410),(46,0xdbd0),
                        (47,0xd610),(48,0xcb10),(49,0xcb10),(50,0xcb10),
                        (51,0xcb10),(52,0xd610),(53,0xd790),(54,0xd5d0),
-                       (55,0xdb10),(56,0xde60),(57,0xd620),(58,0xdec0),
+                       (55,0xdb20),(56,0xdea0),(57,0xd620),(58,0xdec0),
                        (59,0xd9f0),(60,0xd5a0),(61,0xdd00),(62,0xdf40),(1,0xda80),(2,0xdf40))}
     def add(self, data):
         if len(data)>BANK:
@@ -119,6 +119,14 @@ class BankData:
         pos=len(self.pages[bank])
         self.pages[bank].extend(data)
         return 5+bank,0xc000+pos
+
+    def fresh(self, material):
+        """Open a new window with material at $C000 (score banks keep their token tables there)."""
+        index=len(self.pages)
+        if index>=30 or len(material)>data_capacity(index):
+            raise ValueError(("VRC7 PRG storage exhausted",len(material),index))
+        self.pages.append(bytearray(material))
+        return 5+index,0xc000
 
     def intern(self, material):
         """Share an immutable record or a substring of an earlier immutable record."""
@@ -156,6 +164,23 @@ class BankData:
                 raise ValueError(("PRG padding",bank))
             result[pos:pos+len(material)]=material
         return bytes(result)
+
+
+def prg_space(data, aux_data, labels, prg):
+    """Free PRG per window: data windows, reserved tails of code banks, and $FF at each bank's end."""
+    windows=[]
+    for i,page in enumerate(data.pages[:30]):
+        used=aux_data if i==29 else len(page)
+        windows.append({"bank":5+i,"used":used,"free":data_capacity(i)-used})
+    tails={}
+    for bank,(start,material) in sorted(data.tails.items()):
+        end=0xde00 if bank==1 else 0xe000
+        code=labels.get(f"story_free_{bank}")
+        tails[str(bank)]={"start":hex(start),"used":len(material),"free":end-start-len(material),
+                          "code_end":hex(code) if code else None,"code_gap":start-code if code else None}
+    trailing={str(b):BANK-len(prg[b*BANK:(b+1)*BANK].rstrip(b"\xff")) for b in range(len(prg)//BANK)}
+    return {"data_free":sum(w["free"] for w in windows)+sum(t["free"] for t in tails.values()),
+            "data_windows":windows,"tails":tails,"bank_trailing_ff":trailing}
 
 
 def compile_rooms(rooms, chrrom, data):
@@ -282,6 +307,7 @@ def motion_tables():
 
 
 def room_checkpoints(rooms):
+    """Checkpoint distances (resident, bank 3) and the ship's top limit (flow bank only)."""
     _,raw=cartridge("MSX","gradius")
     s=""
     checkpoints=[]
@@ -293,10 +319,9 @@ def room_checkpoints(rooms):
         # The cart stores the distance of the incoming (rightmost) column.
         checkpoints.append(max(0,distance-31))
     for name,values in (("checkpoint_lo",[n&255 for n in checkpoints]),
-                        ("checkpoint_hi",[n>>8 for n in checkpoints]),
-                        ("min_ship_y",[40+(0 if r["slot"] in (2,6,9,10,11,12) else 3) for r in rooms])):
+                        ("checkpoint_hi",[n>>8 for n in checkpoints])):
         s+=db(name,values)
-    return s
+    return s,db("min_ship_y",[40+(0 if r["slot"] in (2,6,9,10,11,12) else 3) for r in rooms])
 
 
 def assemble(source, out, temp):
@@ -468,7 +493,8 @@ def main():
     chrrom.extend(second['planet_upper'][:992]+second['chr'][190*16:192*16])
     second_upper=len(chrrom)//1024
     chrrom.extend(planet2['planet_upper'][:992]+planet2['chr'][190*16:192*16])
-    inc=flight_data(assembled_poses,palettes,rooms,ship_page,len(poses))+room_checkpoints(rooms)
+    checkpoints,ship_limits=room_checkpoints(rooms)
+    inc=flight_data(assembled_poses,palettes,rooms,ship_page,len(poses))+checkpoints
     inc+=f"PLANET_UPPER = {planet_upper}\nPLANET_SWITCH = {second['planet_split']}\n"
     inc+=f"P2_UPPER = {second_upper}\nP2_SWITCH = {planet2['planet_split']}\nP2_OBJ = {second_page}\nP2_ROOM = 14\n"
     inc+=f"BONUS_TAIL_BASE = {rooms[8]['chr_page']}\n"
@@ -480,6 +506,7 @@ def main():
     biases=[physical_bias(routes['end_lo'][i]+256*routes['end_hi'][i] if i<12 else rooms[i]['end']) if i in (0,1,2,3,4,12,14,16) else 0 for i in range(len(rooms))]
     inc+=db('field_biases',biases)
     flow_tables=motion_tables()+db('room_palettes',b''.join(r['palette'] for r in rooms))+db('flow_star_y',star_y)+f'FLOW_STAR_TILE = {star_tile}\n'
+    flow_tables+=ship_limits  # read only by ship_motion.asm in the flow bank
     inc+=f"BRIEF_OBJ = {zoom_page}\nBRIEFING_SHIP_POSE = {len(assembled_poses)-2}\n"
     inc+=f"SECOND_ROOM = 12\nSECOND_TURRET = {turret_pose}\n"
     inc+=db("sequel_palette",turret_palette)+db("sequel_sprite_page",[sequel_page])
@@ -507,10 +534,14 @@ def main():
     inc+=f"BOSS_FX_PAGE = {boss_fx_page}\n"
     inc+="CAPSULE_POSE = "+str(len(poses)+13)+"\n"
     for name,values in gun.items():
-        inc+=db(name,values)
+        # The gun's velocity steps are read only by stage7.asm in its own bank.
+        if name.startswith("gun_vel_"):seventh_tables+=db(name,values)
+        else:inc+=db(name,values)
     inc+=f"ARM_HEAD = {arm_start}\n"
     for name,values in arm_params.items():
-        inc+=db(name,values)
+        # stage6.asm alone reads the limb masks, from the sixth stage's bank.
+        if name=="arm_masks":sixth_tables+=db(name,values)
+        else:inc+=db(name,values)
     inc+=db("aim_angle",raw[0x2753:0x2853])
     velocity=[(v*(0x50+2*5)*8)>>8 for v in raw[0x2853:0x2893]]
     inc+=db("aim_lo",[v&255 for v in velocity])+db("aim_hi",[v>>8 for v in velocity])
@@ -574,7 +605,7 @@ def main():
     inc+=f'KGC_FIRST = {len(requests)}\nLAT_MUSIC_FIRST = {len(requests)+len(kgc_ids)}\n'
     brief_tables+=core_tables
     brief_tables+=db("sequel_cue_start",cue_starts)
-    inc+=db("sequel_cue_lo",[c&255 for c,v in cues])+db("sequel_cue_hi",[c>>8 for c,v in cues])
+    brief_tables+=db("sequel_cue_lo",[c&255 for c,v in cues])+db("sequel_cue_hi",[c>>8 for c,v in cues])
     brief_tables+=db("sequel_cue_track",[requests.index(v) for c,v in cues])
     mounts=[];mount_lists={};mount_starts=[];mount_ends=[];mount_phases=[];original_start=0
     for r in next_worlds:
@@ -812,6 +843,7 @@ def main():
         if not (first_aux==GOFER_AUX_START<last_aux<=0xe000 and len(data.pages[29])<=first_aux-0xc000):
             raise ValueError(('RC-764 auxiliary PRG window',first_aux,last_aux,len(data.pages[29])))
         size_aux=last_aux-first_aux
+        aux_data=len(data.pages[29])
         data.pages[29].extend(bytes([255])*(first_aux-0xc000-len(data.pages[29]))+modules[-size_aux:])
         modules=modules[:-size_aux]
         bridge=assemble("start.asm","start.bin",temp)
@@ -893,6 +925,7 @@ def main():
                 "stage_slots":[{"slot":r["slot"],"columns":r["width"],"chr_page":r["chr_page"]} for r in rooms],
                 "player_rom":cartridge("NES","salamander")[0]["sha256"],
                 "nes_score_voices":nes_voices_used,"first_ending":ending_meta,"second_core":core_meta,"sequel_maps":[{"msx_internal_stage":r["native_stage"],"columns":r["width"],"mounts":len(r["mounts"])} for r in next_worlds],"second_stage":{"msx_internal_stage":1,"world_columns":second["width"],"terrain_start":second["tile_start"],"terrain_stop_exclusive":second["tile_stop"],"solid_tile_limit":second["collision_limit"],"turret_spawns":len(second["mounts"]),"nes_turret_and_projectile_poses":turret_ids},"nemesis2_briefing":brief_meta,"nemesis2_music":fm_report,"nemesis_sccplus":kgc_report,"chapter_menu_type":menu_letters,"briefing_player_sources":zoom_ids,"fortress":fortress_meta,"first_nemesis_routes":routes,"ship_pose_count":len(proof),"player_poses":proof,"encounter_poses":enemy_ids}
+        report["prg_space"]=prg_space(data,aux_data,labels,prg)
         report["field_effects_audit"]=verify_field(rom,labels,5+len(data.pages),rooms,routes,temp)
         report["revision_audit"]=verify_revision(rom,labels,5+len(data.pages),report,temp)
         report["combat_audit"]=verify_combat(rom,labels,5+len(data.pages),report,temp)

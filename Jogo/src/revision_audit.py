@@ -93,8 +93,8 @@ def verify_revision(rom,labels,end_bank,report,output):
             stream=read(bank,address,lane["length"])
             if sha256(stream).hexdigest()!=lane["native_sha256"]:
                 raise ValueError(("Native SCC+ data",i,ch))
-            from score_phrases import decode_lane
-            events,repeat=decode_lane(stream,address,4)
+            from score_phrases import read_lane
+            events,repeat=read_lane(read,bank,address,4,lane["length"])
             origin=source[ch]
             t=pos=0
             starts={}

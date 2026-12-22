@@ -71,7 +71,7 @@ def verify_sixth(n8,L,end_bank):
             if not np.array_equal(inks[y],expected):raise ValueError(('Native sky pixel',x,row,y))
     match(read(sixth,'s6_rows',32),bytes(y-1 for y in rows),'star row program')
     match(read(sixth,'s6_sectors',16),sector,'native sector pointer')
-    match(read(3,'arm_masks',16),mask,'arm sequence')
+    match(read(sixth,'arm_masks',16),mask,'arm sequence')
     for dest,ref in [('arm_entry',begin),('arm_interval',orig(0x7ff3)[0]),('arm_first_wait',orig(0x7f8c)[0]),
                      ('arm_root_wait',root[8]),('arm_initial_x',root[5]),('arm_initial_y',root[3]),('arm_seed',root[9])]:
         match(byte(3,dest),ref,dest)

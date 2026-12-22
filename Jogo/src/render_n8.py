@@ -47,7 +47,8 @@ def opening_score():
         if sha256(score).hexdigest() != lane["native_sha256"]:
             raise ValueError(("Invalid score stream", lane["lane"]))
         from score_phrases import decode_lane
-        events, repeat = decode_lane(score, base, 4)
+        table = prg(rom, lane["bank"], 0xc000, 1024)
+        events, repeat = decode_lane(score, base, 4, table)
         if repeat is None:
             raise ValueError(("Missing opening loop", lane["lane"]))
         durations = [event[0] for event in events]
