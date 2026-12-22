@@ -71,6 +71,27 @@ Nas capturas dos mesmos quadros, as linhas pontilhadas somem no campo e na abert
 
 O dono confirmou que a direção de arte de 28/10 vale também nesta linha: redesenhar no estilo do *Gradius II* do Famicom tudo o que hoje é arte do MSX convertida direto (boa parte do *Nemesis 2*, o *Salamander* e o *Nemesis 3*) e usar o mesmo painel, placar e altura de campo nos quatro capítulos. A nave, a música e o mapper continuam os do Codex.
 
+Decisão de 22/12 à tarde (opção C, sobre a montagem `salamander_opcoes_tela.png`): no Salamander (mapas de 168 linhas) e no Nemesis 3 (176 linhas), a tela fica igual à do Nemesis, campo de 208 linhas e painel embaixo, sem faixa preta. As linhas que faltam continuam o teto e o chão só como enfeite; a área onde a nave voa continua a do MSX.
+
+O que isso exige, medido no CP0031:
+
+- Espaço de código: o banco 36 (kernel do Salamander e do Nemesis 3) tem 12 bytes livres, e o armazenamento de dados não tem nenhum trecho livre de 16 bytes.
+- Um segundo corte de tela: o enfeite precisa rolar junto com o campo (rolagem X própria) e o painel não, então são dois cortes por quadro (fim do campo e começo do painel).
+- Placar: o Salamander e o Nemesis 3 portados só contam vidas (`lat_lives`); não existe pontuação. O placar pede a regra de pontos do MSX, tirada do desmonte.
+
+Compressibilidade dos dados do PRG no CP0031 (zlib nível 9 sobre os bytes finais, teto do que um descompressor 6502 consegue):
+
+| Dados | Bytes | zlib |
+|---|---|---|
+| Arranjos KGC (música FM) | 41 412 | 30% |
+| Música dos capítulos | 32 002 | 39% |
+| Imagens de cinema do Nemesis e do Nemesis 2 | 36 616 | 38% |
+| Briefings | 12 352 | 41% |
+| Filmes do Salamander | 9 511 | 33% |
+| Grades dos campos do Nemesis 3 | 22 427 | 71% |
+
+As imagens de cinema, os briefings e os filmes são lidos uma vez por exibição, então são os primeiros candidatos a compressão.
+
 Medição da ROM do CP0030:
 
 | Item | Valor |
