@@ -130,6 +130,9 @@ lat_film_get:
  bne @byte
  inc lat_ptr+1
 @byte:
+ ; N and Z must follow the byte: the packet decoders branch on them
+ ; (late_movie_packet, the arena lines). INC left them on the pointer.
+ ora #0
  rts
 
 lat_film_shutter:

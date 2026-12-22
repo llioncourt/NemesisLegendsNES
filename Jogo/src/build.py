@@ -1,5 +1,6 @@
 """Build and statically verify the VRC7 campaign against the project's ROM corpus."""
 from pathlib import Path
+import contextlib
 import hashlib
 import json
 import os
@@ -748,7 +749,11 @@ def main():
     inc+=f"P2_BOSS_BANK = {25+len(data.pages)}\n"
     inc+=f"P3_BANK = {26+len(data.pages)}\nP3_SCENE = {27+len(data.pages)}\n"
     output=GAME/"build";output.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output) as tmp:
+    # NL_KEEP_TEMP=<folder> keeps the generated .inc files and the asm6f listing for debugging.
+    keep=os.environ.get("NL_KEEP_TEMP")
+    if keep:
+        shutil.rmtree(keep,ignore_errors=True);Path(keep).mkdir(parents=True)
+    with (contextlib.nullcontext(keep) if keep else tempfile.TemporaryDirectory(dir=output)) as tmp:
         temp=Path(tmp)
         (temp/'cinema_tables.inc').write_text(cinema_tables,encoding='ascii')
         shutil.copyfile(GAME/'src/cinema.asm',temp/'cinema.asm')
