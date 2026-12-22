@@ -1,5 +1,7 @@
 """Read the opening field, ship and both HUD rows directly from the assembled cartridge."""
+import re
 import struct
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -100,6 +102,13 @@ def verify_opening(rom, labels, end_bank, out):
         raise ValueError("Gradius II meter cells or score line in PRG")
     if read(34,"lat_panel_line",28)!=score_line(1) or read(36,"lat_meter_row",24)!=bytes(t for cell in SLOT_TILES[:6] for t in cell):
         raise ValueError("Salamander panel rows differ from the Gradius II panel")
+    # The late panel split writes the address high byte as 0: with $20,
+    # address bit 13 is fine Y bit 1 and the panel came out 2 lines high.
+    late=rom[16+36*8192:16+37*8192]
+    equate=re.search(r"^lat_panel_lo=\$([0-9a-fA-F]{4})",(Path(__file__).parent/"latis.asm").read_text(),re.M)
+    lo=struct.pack("<H",int(equate.group(1),16))
+    if late.count(bytes.fromhex("a9002c02208d0620ad")+lo)!=1 or bytes.fromhex("a9202c02208d0620ad")+lo in late:
+        raise ValueError("The late panel split must start the panel at fine Y 0")
     builder=read(end_bank+1,"build_meter",labels["hud_bcd"]-labels["build_meter"])
     blink=bytes.fromhex("a555f005ad84072908")
     if not builder.startswith(blink) or bytes.fromhex("bd")+struct.pack("<H",labels["hud_slot_tiles"]) not in builder:

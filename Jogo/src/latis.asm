@@ -1070,9 +1070,9 @@ lat_irq:
  lda #COMMON_HUD
  sta $b010
 @origin:
- lda #$20
- bit $2002
- sta $2006
+ lda #0                          ; not $20: address bit 13 is fine Y bit 1,
+ bit $2002                       ; and the panel came out 2 lines high
+ sta $2006                       ; (one-screen B: any nametable is page B)
  lda lat_panel_lo                ; page B row 5 at line 216 (row 4 at 208)
  ldx lat_wait_panel
 @hold:
