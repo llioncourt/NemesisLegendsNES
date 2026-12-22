@@ -55,6 +55,35 @@ def sector_types(src,stage):
             p(0x71c7),p(0x7344),p(0x72ea),p(0x73f6),p(0x724e),p(0x71c0),p(0x7248)]
 
 
+# Fields whose gun (MSX type 1) gets its MSX drawing. Field 1 has guns too, but there
+# its old picture is the first pose of the growing cell (type 3, same pairs), so its
+# gun needs two new pairs in an OBJ window that is full.
+GUN_FIELDS={2}
+
+
+def gun_shapes(s,stage,base):
+    # MSX type 1 is the gun of the first event list (p02:804C), in fields 1 and 2.
+    # Its type record names drawing 0, which the game never shows: the start routine
+    # (p02:8077) takes the drawing from the table at p02:81AE, a row per side and
+    # colour (bits 5 and 6 of the event byte; bit 6 is the red gun that leaves a
+    # capsule), a column per stage, plus an aim of 0 to 2 that follows the pilot
+    # every 4 frames (p02:80AC). The port draws one aim: left in horizontal fields,
+    # down in vertical ones, where the pilot usually is. Pose n is the event byte >> 5
+    # (lat_draw_actors).
+    table=s.game.raw(0x81ae,32);aim=2 if s.vertical(stage) else 0
+    return [(cell_shape(s,base,table[8*((2 if n&1 else 0)+(0 if n&2 else 1))+stage]+aim,2,2),(0,0))
+            for n in range(4)]
+
+
+def gun_placeholder(s,stage):
+    # What the port drew for the gun before: drawing 0 of the type record, read from
+    # the characters of the field (garbage in field 2). Its two pairs are still
+    # allocated and then overwritten with the gun, so that the CHR layout does not
+    # move: the Nemesis 3 pictures borrow tiles from anywhere in CHR.
+    desc=s.game.raw(0x6c5d+7,7)
+    return cell_shape(s,s.vram(stage),desc[6],max(1,desc[2]//8),max(1,desc[3]//8))
+
+
 def actor_shapes(s,stage):
     row,_=cartridge('MSX','salamander');sheet=s.sprites(stage,bytes(16384));base=s.vram(stage)
     field=terrain(s,stage)
@@ -66,6 +95,8 @@ def actor_shapes(s,stage):
     kinds.update(packet[i]&63 for packet in field.lists[1:] for i in range(2,len(packet)-2,4))
     kinds.discard(0)
     for t in sorted(kinds):
+        if t==1 and stage in GUN_FIELDS:
+            result[t]=gun_shapes(s,stage,base);continue
         pictures=[]
         for a in catalogue(row,'encontros'):
             d=a.get('details',{})
@@ -182,8 +213,28 @@ def actor_tables(atlas,storage,db,palettes):
         axis=int(s.vertical(stage));pal=palettes[axis]
         shapes=actor_shapes(s,stage)
         groups={t:[pair_art(im,pal,origin) for im,origin in pictures] for t,pictures in shapes.items()}
+        guns=held=None
+        if stage in GUN_FIELDS:
+            # The guns differ only in colour: the red poses 2 and 3 take the pairs of
+            # poses 0 and 1 with their own palette, two pairs per field as before. The
+            # green gun's pairs have no dark ink, so the red one stays bright (orange);
+            # the other way round the green gun would be dark teal on black.
+            g=groups[1]
+            if any(len(g[n])!=len(g[n|2]) for n in (0,1)):raise ValueError(('Salamander gun poses',stage))
+            groups[1]=[[(y,pat,attr&~3|own[2]&3,x) for (y,pat,attr,x),own in zip(g[n&1],g[n])] for n in range(4)]
+            guns=list(dict.fromkeys(pat for pose in groups[1] for _,pat,_,_ in pose))
+            held=list(dict.fromkeys(pat for _,pat,_,_ in pair_art(gun_placeholder(s,stage),pal,(0,0))))
+            others={pat for t,poses in groups.items() if t!=1 for pose in poses for _,pat,_,_ in pose}
+            if len(guns)!=len(held) or others&set(held+guns):raise ValueError(('Salamander gun pairs',stage))
         patterns=list(dict.fromkeys(pat for poses in groups.values() for pose in poses for _,pat,_,_ in pose))
+        if guns:patterns=[held[guns.index(p)] if p in guns else p for p in patterns];free=[set(f) for f in atlas.free]
         regs,lut=assign_pairs(atlas,patterns);sheets.extend(regs)
+        if guns:
+            for pat,old in zip(guns,held):
+                tile=lut[old]-129;p=regs[tile//64];slot=tile%64
+                if not {slot,slot+1}<=free[p]:raise ValueError(('Salamander gun placeholder already in CHR',stage,p,slot))
+                atlas.pages[p][slot:slot+2]=[pat[:16],pat[16:]];atlas.cart[1024*p+16*slot:1024*p+16*slot+32]=pat
+                lut[pat]=lut.pop(old)
         data=bytearray(); directory=[];indices={};rows=[]
         for t,poses in groups.items():
             first=len(rows)

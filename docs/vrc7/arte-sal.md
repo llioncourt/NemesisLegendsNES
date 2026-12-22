@@ -20,7 +20,7 @@ O build continua desenhando cada campo com os caracteres do cartucho do MSX, nas
 | Campo | Situação | Paletas (claro, médio, escuro) | Tiles (CP0031 → agora) | Dados de PRG |
 |---|---|---|---|---|
 | 1 | No padrão Gradius II, aprovado (CP0033) | rocha 36/26/16, bolhas 20/2C/12, tijolos 38/26/16 | 46 → 34 | 2 032 → 2 024 bytes |
-| 3 | No padrão Gradius II, aguardando o dono | paredes 16/26/36, correntes 12/2C/20, encontro das duas 12/26/2C | 65 → 65 | 2 481 → 2 481 bytes |
+| 3 | No padrão Gradius II, aprovado (CP0037) | paredes 16/26/36, correntes 12/2C/20, encontro das duas 12/26/2C | 65 → 65 | 2 481 → 2 481 bytes |
 | 2, 4, 5, 6, 7 | Ainda na conversão direta (CP0031) | | | |
 
 ### Campo 1
@@ -62,6 +62,28 @@ Com o método aprovado para os inimigos do *Nemesis* (`g2_sprites`, CP0034), cad
 
 Segunda tentativa, sobre a CP0039: gravar os pares novos só depois da última alocação de CHR do build (`finish_enemies`), com as alocações seguintes vigiadas, para que nenhuma delas visse o desenho novo. Os 210 pedaços mudam e as alocações passam, mas a auditoria das batalhas do *Nemesis 3* (`gofer_audit.verify_battles`, chefe 6) acusa 3 pixels diferentes do esperado. O motivo: `gofer_tiles.NativePictures` monta as imagens do *Nemesis 3* com o tile existente mais parecido de qualquer slot ocupado do CHR (cópia aproximada, com erro medido), e alguns desses tiles são pares dos inimigos do Salamander. Qualquer troca de desenho nesses slots muda imagens do *Nemesis 3*. Patch em `/home/claude/evidencia/arte-sal/inimigos_g2_deferred.patch`. Para os inimigos (e provavelmente os chefes e as imagens dos finais, que também alocam CHR antes do *Nemesis 3*) é preciso uma destas saídas: liberar CHR para o *Nemesis 3* não depender dos tiles do Salamander, ou o `NativePictures` registrar os slots que usa, para o redesenho poupar esses slots. As duas mexem na área do *Nemesis 3* e precisam de combinação com a frente dele.
 
+## Canhões dos campos 1 e 2 (tipo 1)
+
+Os "blocos azuis" que o dono viu no campo 2 (blocos lilás e brancos de 16x16, encostados nos cachos laranja) são os canhões do MSX: o tipo 1, que a primeira lista de eventos do campo põe nas rochas (29 no campo 2, 15 no campo 1, nenhum nos outros) e que atira no jogador. O inimigo existe no original, mas o desenho estava errado desde a base do Codex: a ficha do tipo (p01:6C5D) aponta o desenho 0, que o MSX nunca mostra, e o build o lia com os caracteres do campo. No campo 2 isso dava a textura das rochas azuis do MSX em lilás e branco (lixo). As páginas de CHR não tinham nada a ver: a página 16 e os pares $9B/$9D são os mesmos da CP0034 à CP0043.
+
+No MSX, a rotina de partida do canhão (p02:8077) tira o desenho da tabela de p02:81AE: uma linha por lado e cor (bits 5 e 6 do byte do evento; o bit 6 é o canhão vermelho, que deixa cápsula, como já fazia o `lat_shot_impact`), uma coluna por campo, mais a mira (0 a 2) que segue o jogador a cada 4 quadros (p02:80AC).
+
+O que mudou:
+
+- `latis_art.gun_shapes` desenha as quatro poses (dois lados, duas cores) com a mira para baixo, onde o jogador costuma estar no campo vertical.
+- O canhão vermelho usa os pares do verde com a paleta laranja, e os lados saem por espelhamento: dois pares, como o desenho velho. O verde vira cinza e branco e o vermelho vira laranja e branco, porque as paletas de sprite do *Life Force* não têm verde. Ao contrário (o verde nos pares do vermelho), o verde ficava azul-petróleo escuro, quase invisível no preto.
+- Os dois pares continuam alocados no lugar do desenho velho e são regravados com o canhão logo depois (`gun_placeholder`). Assim o resto do CHR não se move: só mudam 4 tiles (página 16, slots 26 a 29). Sem isso, as imagens aproximadas do *Nemesis 3*, que pegam tiles de qualquer lugar do CHR, mudavam, e numa das tentativas a alocação das legendas do *Nemesis 3* quebrou.
+- `lat_draw_actors` escolhe a pose do tipo 1 pelo byte do evento (`lat_face` >> 5), no lugar da idade: 12 bytes no banco 36, que fica com 7 livres na base da CP0043.
+
+O campo 1 ficou de fora (`GUN_FIELDS`): lá o desenho velho do canhão é igual à primeira pose da célula que cresce (tipo 3, os mesmos pares), então o canhão precisa de dois pares novos numa janela de OBJ que está cheia. Hoje os canhões do campo 1 aparecem como essa célula vermelha.
+
+Prova (ROM sha256 `0239c4f6b0241b9805911f8849d2b46c5b0a4acd876fba1198f3c5de07f82921`): o build passa com todas as auditorias. O CHR difere da CP0043 só nos 4 tiles do canhão, e a única mudança no relatório do build fora do espaço de PRG é a cena 0 e a cena 29 da abertura do *Nemesis 3*, mais perto do MSX (1263 → 1261 e 478 → 467 pixels diferentes). Também:
+
+- `ares_smoke` passa nas salas 2:0 a 2:6.
+- O campo 1 fica idêntico à CP0043 nos quadros 300, 1200 e 2399.
+- No campo 2, com a mesma entrada, quadros perdidos de 209 para 207 em 2 400.
+- Imagem de aprovação: `/home/claude/evidencia/arte-sal/aprovar/APROVAR_salamander_campo2_canhoes.png` (quadro 1130). O desenho do MSX ao lado do NES está em `/home/claude/evidencia/arte-sal/azul/canhoes_msx_x_nes.png`.
+
 ## Campos 2, 4, 5, 6 e 7
 
 - **2** (cadeias de bolhas e cachos laranja): o contorno vermelho nos cachos é a única melhora que não piora nada; as bolhas da CP0031 (azul, ciano e branco) já seguem o *Gradius II*, e os anéis verdes dos casulos ficam escuros com as paletas novas. Não levado.
@@ -71,6 +93,7 @@ Segunda tentativa, sobre a CP0039: gravar os pares novos só depois da última a
 
 ## O que falta
 
-- Aprovação do campo 3 pelo dono.
+- Canhões do campo 1: precisam de dois pares de CHR na janela de OBJ do campo 1 (por exemplo de uma das páginas que a CP0043 liberou).
+- Mira dos canhões: no MSX o cano segue o jogador (três posições); no port o cano fica parado para baixo (campo 2).
 - Inimigos, chefes 3, 4, 5, 6, 8, 9 e 10 e imagens dos finais: dependem de CHR (acima).
 - Campos 2, 4, 5, 6 e 7: ver a análise acima.
