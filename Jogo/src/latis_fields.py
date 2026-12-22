@@ -127,13 +127,18 @@ def source():
 
 
 def background(field):
+    # Fields listed in latis_style.FIELDS are inked in the Gradius II standard
+    # (one pattern per MSX character, palettes fitted to several materials);
+    # the others keep the direct conversion of the MSX colours.
+    from hud import hud_source
+    from latis_style import FIELDS, background_art
     x0=min(x for x,y in field.cells)//4*4
     y0=min(y for x,y in field.cells)//4*4
     w=(max(x for x,y in field.cells)-x0+4)//4*4
     h=(max(y for x,y in field.cells)-y0+4)//4*4
     codes=np.zeros((h,w),np.uint8)
-    surface=Image.new("P",(w*8,h*8))
-    surface.putpalette([ch for color in PAL for ch in color]+[0]*(768-48))
+    colours=np.zeros((h*8,w*8),np.uint8)
+    cells={}
     cache={}
     for (x,y),(code,scroll) in field.cells.items():
         codes[y-y0,x-x0]=code
@@ -141,10 +146,16 @@ def background(field):
         third=(y%24)//8 if field.route[0][0]==RIGHT else 0
         key=(tranche,third,code)
         if key not in cache:
-            pixels=tile_indices(field.changes[tranche][1],code,third)
-            cache[key]=Image.frombytes("L",(8,8),pixels)
-        surface.paste(cache[key],(8*(x-x0),8*(y-y0)))
-    grid, attrs, sheet, palette=encode_background(surface)
+            cache[key]=tile_indices(field.changes[tranche][1],code,third)
+        pixels=cache[key]
+        colours[8*(y-y0):8*(y-y0)+8,8*(x-x0):8*(x-x0)+8]=np.frombuffer(pixels,np.uint8).reshape(8,8)
+        cells.setdefault(pixels,[]).append((y-y0,x-x0))
+    if field.stage in FIELDS:
+        grid, attrs, sheet, palette=background_art(colours,cells,FIELDS[field.stage],hud_source()[1])
+    else:
+        surface=Image.frombytes("P",(w*8,h*8),colours.tobytes())
+        surface.putpalette([ch for color in PAL for ch in color]+[0]*(768-48))
+        grid, attrs, sheet, palette=encode_background(surface)
     if grid.shape!=codes.shape: raise ValueError(("Field size",field.stage,grid.shape,codes.shape))
     return (x0,y0),codes,grid,attrs,sheet,palette
 
