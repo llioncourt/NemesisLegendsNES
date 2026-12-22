@@ -13,7 +13,7 @@ Medido no build, campo `prg_space` de `Jogo/build/verificacao.json` (novo, ver a
 | Banco 42 (Silicon Forge), código livre antes do rabo | 5 | 517 | 512 |
 | Banco 4 (kernel de voo em $A000) | 91 | 91 (não mexido, ver abaixo) | 256 |
 | Banco 36 (kernel do Salamander e do Nemesis 3) | 452 | 452 (trabalho do coordenador, CP0032) | 512 |
-| CHR, páginas de 1 KiB livres | 0 | 2 (29 e 65), na branch `vrc7/espaco-chr` | 16 |
+| CHR, páginas de 1 KiB livres | 0 | 2 (29 e 65, CP0043) | 16 |
 
 Os dados livres ficam em três blocos grandes (bancos 32 e 33 inteiros, 5 760 bytes do banco 34 antes do código auxiliar do Nemesis 3) e no rabo do banco 31.
 
@@ -103,11 +103,17 @@ Os jogos de sprites das fases 5, 7 e 8 são cópias da folha da nave: a primeira
 
 Prova: auditorias do build passam; nas salas 0:4 e 0:6 (fases 5 e 7), os 3 210 e 3 230 quadros do smoke são idênticos à ROM anterior, imagem e áudio. Efeito colateral: duas imagens aproximadas do Nemesis 3 perdem tiles que pegavam emprestado dessas páginas. Sobre a CP0041: carta de chefe 1, de 890 para 900 índices de pixel diferentes do original do MSX; imagem 14 da história, de 858 para 861 (cada imagem tem uns 45 000 pixels). Fora isso, o CHR só muda nas páginas 29, 30, 65 e 66, e os dados de PRG só nas tabelas de sprites das fases 5 e 7 e no mapa de páginas. Por isso a mudança está numa branch separada, para decisão.
 
-### O que falta para 16 páginas
+### Medição dos passos estruturais (sobre a CP0043)
 
-Liberar mais exige mudar a estrutura, não só a ordem:
+Na CP0043 o atlas termina com 2 células livres; as imagens aproximadas do Nemesis 3 ficam com o que sobra (cartas de chefe 72, abertura 30, epílogo 7). Uma página inteira para as formações só sai sem mexer nessas imagens quando o conteúdo fixo encolhe pelo menos 64 células: cada página reservada tira 64 células do atlas.
 
-- Cenários do Nemesis e do Nemesis 2 (63 páginas, 791 cópias): uma página de terreno comum por capítulo, com os tiles repetidos entre fases, e as colunas de cada sala renumeradas.
-- Dissolução da fortaleza (45 páginas): cada passo precisa das 3 páginas inteiras porque o mapa da tela usa os índices do cenário; renumerar o mapa na hora da dissolução deixaria 2 páginas por passo (até 16 páginas), com escrita do mapa durante o efeito.
-- Briefings (25 páginas): reaproveitar a folha de outra cena quando os tiles estão contidos nela (as 4 páginas de cada estado são consecutivas).
-- As imagens aproximadas do Nemesis 3 dependem de todo o CHR; se o dono quiser que fiquem iguais enquanto a arte muda, elas precisam de páginas próprias.
+| Passo | Ganho medido | Risco | Situação |
+|---|---|---|---|
+| Briefings reaproveitando a folha de outra cena | 15 células (a cena 5 cabe inteira na folha da cena 6; a cena 7 divide 50 dos 52 padrões com a cena 4, mas leva os carimbos da carta de navegação e não cabe nos 7 livres da página 228). Menos de 1 página | baixo | não feito: não paga o refatoramento |
+| Página comum de terreno (cenários do Nemesis e do Nemesis 2, 63 páginas) | Nenhum par de páginas de cenário tem 20 tiles iguais na mesma posição; as 791 cópias estão em índices diferentes. Juntar exige renumerar os tiles de cada sala, e o código usa índices fixos (colisão, blocos quebráveis, pares de explosão em `FIRST_PAIR`, moais) | alto | não feito |
+| Dissolução da fortaleza (45 páginas) | 0 células: cada passo precisa do tile mascarado no mesmo índice do mapa da tela; as células fora da tela já estão emprestadas ao atlas. Compactar só renumerando o mapa a cada passo (8 por fase), com ~700 escritas na tela por passo | alto | não feito |
+| Big Core (páginas 243 a 249) | Melhor candidato achado: as variantes de dano (243, 247, 248, 249) são cópias inteiras da página 0 com 5 a 7 tiles diferentes. Se a página que troca com o dano guardar só os tiles da barreira, e os tiles fixos forem para os livres das páginas 244 e 245, o atlas ganha ~169 células (~2 páginas inteiras depois da reserva), sem código novo de quadro | médio: mexe no arranjo do arena (`arena_patterns`, `unused_arena_cells`), no casco de colisão e nas auditorias de combate e do painel | proposto |
+
+As imagens aproximadas do Nemesis 3 dependem de todo o CHR; ficar iguais enquanto a arte muda exigiria páginas próprias, decisão do dono.
+
+Prova da CP0043 (páginas 29 e 65), além das salas 0:4 e 0:6: as 12 salas do Nemesis e as salas 0 e 1 do Nemesis 2 deram todos os quadros idênticos à base CP0041, imagem e áudio (a comparação das outras 32 salas foi interrompida para liberar a máquina).
