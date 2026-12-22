@@ -79,7 +79,7 @@ def msx_colours(image, palette):
 def field_background(slot, image, palette, config=None):
     """(tiles, attributes, patterns, palette) of a listed field, in the layout
     of assets.encode_background."""
-    from hud import hud_source
+    from hud import panel_palette
     from latis_style import background_art
     col = msx_colours(image, palette)
     h, w = col.shape
@@ -93,5 +93,5 @@ def field_background(slot, image, palette, config=None):
     for y in range(col.shape[0] // 8):
         for x in range(col.shape[1] // 8):
             cells.setdefault(col[8 * y:8 * y + 8, 8 * x:8 * x + 8].tobytes(), []).append((y, x))
-    grid, attrs, sheet, pal = background_art(col, cells, config or FIELDS[slot], hud_source()[1])
+    grid, attrs, sheet, pal = background_art(col, cells, config or FIELDS[slot], panel_palette())
     return grid[:h // 8, :w // 8], attrs, sheet, pal

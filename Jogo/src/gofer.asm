@@ -791,11 +791,13 @@ gofer_wr_vblank:
  sta gofer_wr_deck2+2
  sta gofer_wr_deck3+2
  jsr gofer_hud_upload
- lda #$82
+ lda #$80                      ; vertical: field at $2000, floor at $2400
  ldx lat_boss_id
  cpx #16
  bne @mirror
- ora lat_arena_reg             ; the final boss edits the visible arena nametable
+ ldx lat_arena_reg             ; the final boss edits the visible arena nametable
+ beq @mirror
+ lda #$83
 @mirror:
  rts
 gofer_wr_raster:
@@ -830,12 +832,8 @@ gofer_wr_deck3:
  ldy gofer_field_deck+7,x
  sta $b000
  sty $b010
- ldx gofer_irq_step
- cpx #8
- bne @step
- lda #238                        ; the footer keeps its line: 18 after band 10
- sta $e010
-@step:
+ ; Band 10 is followed by the end of the window 16 lines later, two lines
+ ; before line 176, with the same reload: lat_irq takes it from there.
  pla
  tay
  inc gofer_irq_step

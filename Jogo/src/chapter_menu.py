@@ -3,7 +3,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image
 from assets import GAME, RGB, cartridge, catalogue, packed_tile, tiles_nes
-from hud import field_hud, meter_tiles
+from hud import field_hud, meter_tiles, letter, score_line
 
 SCREENS = (
     ("CHAPTERS", ("NEMESIS", "NEMESIS 2", "SALAMANDER", "NEMESIS 3", "BACK")),
@@ -59,28 +59,30 @@ def menu_font():
     return patterns,sources
 
 
+PAUSE_PAIRS = (0xca,0xd4,0xd6,0xde,0xe0)
+
+
+def panel_live_tiles():
+    """Every tile the Gradius II panel can show: both blink states, maxed cells, 1P and 2P."""
+    _,ids = field_hud()
+    return set(ids)|set(score_line(1))|set(score_line(2))
+
+
 def pause_art(chrrom, db):
-    glyphs,_ = menu_font()
     hud,ids = field_hud()
-    # Five 8x16 sprite pairs occupy highlights of unselected HUD slots.
-    # Every tile used by the frozen scenery, sprites and visible meter stays intact.
-    layouts = ((224,226,228,230,232),(216,218,220,222,232),(216,218,220,222,224))
+    # The Gradius II letters P A U S E become five 8x16 sprite pairs over
+    # letters the panel never shows (A-B, K-L, M-N, U-V, W-X). One page
+    # serves every meter selection, because the blink shows every label.
+    live = panel_live_tiles()
+    if any(t in live or t+1 in live or t&1 for t in PAUSE_PAIRS):
+        raise ValueError("8x16 pause allocation")
     first = len(chrrom)//1024
-    for pairs in layouts:
-        page = bytearray(hud)
-        for ch,tile in zip("PAUSE",pairs):
-            start=(tile-192)*16
-            page[start:start+32]=packed_tile(glyphs[ch].astype(np.uint8))+bytes(16)
-        chrrom.extend(page)
-    choices=[]
-    for selection in range(7):
-        live=set(ids[:25]+ids[49:])
-        if selection:
-            live.update(ids[25+4*(selection-1):25+4*selection])
-        choices.append(next(i for i,pairs in enumerate(layouts)
-                            if all(t not in live and t+1 not in live for t in pairs)))
-    return (db("pause_layout",choices)+db("pause_pages",range(first,first+len(layouts)))+
-            db("pause_tiles",[t for pairs in layouts for t in pairs]))
+    page = bytearray(hud)
+    for ch,tile in zip("PAUSE",PAUSE_PAIRS):
+        start,src=(tile-192)*16,(letter(ch)-192)*16
+        page[start:start+32]=hud[src:src+16]+bytes(16)
+    chrrom.extend(page)
+    return (db("pause_layout",[0]*7)+db("pause_pages",[first])+db("pause_tiles",PAUSE_PAIRS))
 
 
 def menu_type(chrrom):

@@ -1007,3 +1007,8 @@ gofer_voice_write:
  rts
 
  include "gofer_final.inc"
+; The Gradius II score line of the Salamander panel (lat_meter reads it with
+; this bank at $C000). These ports do not count points yet: all zeros.
+lat_panel_line:
+ db $c1,$d9,0,$c0,$c0,$c0,$c0,$c0,$c0,$c0,0,0,$d1,$d2,0
+ db $dc,$cc,$d8,$db,$ce,0,$c0,$c0,$c0,$c0,$c0,$c0,$c0

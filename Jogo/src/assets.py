@@ -97,8 +97,8 @@ def encode_background(image, *, max_tiles=256):
                 raise ValueError(f"{image.size}: map requires more than {max_tiles} BG tiles")
             patterns[value] = len(patterns)
         grid[y,x] = patterns[value]
-    from hud import hud_source
-    return grid, assigned, b"".join(patterns).ljust(4096,b"\0"), bytes(sum((list(p) for p in used), []))+hud_source()[1]
+    from hud import panel_palette
+    return grid, assigned, b"".join(patterns).ljust(4096,b"\0"), bytes(sum((list(p) for p in used), []))+panel_palette()
 
 
 @lru_cache(maxsize=1)

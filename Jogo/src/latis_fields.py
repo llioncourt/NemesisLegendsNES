@@ -130,7 +130,7 @@ def background(field):
     # Fields listed in latis_style.FIELDS are inked in the Gradius II standard
     # (one pattern per MSX character, palettes fitted to several materials);
     # the others keep the direct conversion of the MSX colours.
-    from hud import hud_source
+    from hud import panel_palette
     from latis_style import FIELDS, background_art
     x0=min(x for x,y in field.cells)//4*4
     y0=min(y for x,y in field.cells)//4*4
@@ -151,7 +151,7 @@ def background(field):
         colours[8*(y-y0):8*(y-y0)+8,8*(x-x0):8*(x-x0)+8]=np.frombuffer(pixels,np.uint8).reshape(8,8)
         cells.setdefault(pixels,[]).append((y-y0,x-x0))
     if field.stage in FIELDS:
-        grid, attrs, sheet, palette=background_art(colours,cells,FIELDS[field.stage],hud_source()[1])
+        grid, attrs, sheet, palette=background_art(colours,cells,FIELDS[field.stage],panel_palette())
     else:
         surface=Image.frombytes("P",(w*8,h*8),colours.tobytes())
         surface.putpalette([ch for color in PAL for ch in color]+[0]*(768-48))
@@ -220,6 +220,7 @@ def encode_field(f,atlas,storage):
     cx,cy=f.first_camera
     header=bytes(regs)+palette+struct.pack('<HHHHB',cx-x0,cy-y0,grid.shape[1],grid.shape[0],sb)
     header+=strip_table+block_table+add(paths+b'\0')+add(f.sectors)+b''.join(add(packet) for packet in f.lists)
+    if lookup[tiles[0]]>=0xc0 or any(tiles[0]):raise ValueError(('Salamander empty cell',f.stage))
     header+=struct.pack('<HBBB',f.checkpoint,f.threshold,lookup[tiles[0]],blocks)
     return add(header),dict(source=f,origin=(x0,y0),codes=codes,grid=grid,attributes=attrs,
                             sheet=sheet,palette=palette,regs=regs,blocks=blocks,
@@ -292,6 +293,10 @@ def native_tables(decks,tracks,music_base,db):
         inc+=db('lat_heads_'+k,[p[i] for p,_ in decks])
     inc+=db('lat_vertical',[int(src.vertical(i)) for i in range(1,8)])
     inc+=db('lat_meter_row',field_hud()[1][1:25])
+    # Nemesis 3 bar cells, three per slot: open (empty frame), marked (lit
+    # box), full or locked (frame with the bowtie mark), full and marked.
+    from gofer_gear import N3_FULL
+    inc+=db('gofer_slot_cells',[0xfb,0xfc,0xfd,0xfe,0xff,0xff,0xfb,N3_FULL,0xfd,0xfe,0xff,0xff])
     tunes=[m['request'] for m in tracks]
     for tag,code in (('RADAR',0x2f),('END0',0x30),('END1',0x31)):
         inc+=f"LAT_MUSIC_{tag} = {music_base+tunes.index(code)}\n"

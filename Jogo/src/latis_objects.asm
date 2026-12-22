@@ -274,6 +274,7 @@ lat_hit_pilot:
  lda #120
 @grace:
  sta lat_safe,x
+ jsr lat_panel_build
  lda lat_lives
  bne @done
  lda two_players

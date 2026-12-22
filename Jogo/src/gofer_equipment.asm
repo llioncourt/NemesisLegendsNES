@@ -9,7 +9,6 @@ gofer_levels=$63c0
 gofer_last_life=$63c8
 gofer_hud_pending=$6120
 gofer_footer_regs=$6121
-gofer_hud_buttons=$6130
 gofer_hud_text=$6140
 
 gofer_restore_gear:
@@ -218,20 +217,11 @@ gofer_prepare_hud:
  inc gofer_index
  inc gofer_index
 @form:
- txa
- asl a
- tay
- ldx gofer_index
- lda gofer_button_names,x
- sta gofer_hud_buttons,y
- lda gofer_button_names+1,x
- sta gofer_hud_buttons+1,y
- tya
- lsr a
- tax
+ jsr gofer_panel_slot            ; three Gradius II cells, X kept
  inx
  cpx #8
  bcc @buttons
+ jsr lat_panel_lives
  ldx gofer_cursor
  beq @empty
  dex
