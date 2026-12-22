@@ -285,13 +285,19 @@ def pack_stripes(stripes, address, stride):
 
 
 def native_tables(decks,tracks,music_base,db):
-    from hud import field_hud
+    from hud import field_hud, score_line
     src=source()
     inc="LAT_HEADER_SIZE = 55\nLAT_CODE_BANK = 36\n"
     for i,k in enumerate(("bank","lo","hi")):
         inc+=db('lat_heads_'+k,[p[i] for p,_ in decks])
     inc+=db('lat_vertical',[int(src.vertical(i)) for i in range(1,8)])
     inc+=db('lat_meter_row',field_hud()[1][1:25])
+    # The Gradius II score line of the panel. The Salamander and Nemesis 3
+    # ports do not count points yet, so it stays at zero.
+    inc+=db('lat_panel_line',score_line(1))
+    # Nemesis 3 bar cells, three per slot: open (frame, the slot number goes
+    # in the middle), marked (lit box), full (empty frame), full and marked.
+    inc+=db('gofer_slot_cells',[0xfb,0xfc,0xfd,0xfe,0xff,0xff,0xfb,0xfc,0xfd,0xfe,0xff,0xff])
     tunes=[m['request'] for m in tracks]
     for tag,code in (('RADAR',0x2f),('END0',0x30),('END1',0x31)):
         inc+=f"LAT_MUSIC_{tag} = {music_base+tunes.index(code)}\n"

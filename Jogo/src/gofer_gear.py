@@ -6,6 +6,55 @@ from extract_nemesis3_msx import BANKS_14
 from gofer_fields import source
 
 
+# p14:646C, the 36 nameplates of the bar in table order (named in the
+# vendor disassembly, nemesis3_p14.asm, DATA_nombre_00 to DATA_nombre_23).
+N3_NAMES=("EMPTY","SPEED UP #1","SPEED UP #2","SPEED UP #3","SPEED UP #4","SPEED UP #5",
+          "SPEED UP #6","SPEED UP #7","MULTIPLE #1","MULTIPLE #2","SHIELD","FORCE FIELD",
+          "MISSILE","HOWK MISSILE","PHOTON MISSILE","PHOTON HOWK","NAPALM MISSILE","NAPALM HOWK",
+          "2WAY MISSILE","2WAY HOWK","GUIDED MISSILE","BEAM","TAIL BEAM","UP DOUBLE",
+          "DOWN DOUBLE","UP LASER","DOWN LASER","LASER","METEOR LASER","SCREW LASER",
+          "TWINKLE LASER","FIRE BLASTER","EXTEND BLASTER","VECTOR LASER","RIPPLE LASER","GALACTIC LASER")
+N3_HASH=0xd3            # the Gradius II J, which no name uses, becomes '#'
+N3_BOX_DIGIT=0xe5       # SPEED and MISSILE label cells become boxed slot numbers 1-8
+DIGITS_3X5=("010110010010111","110001010100111","110001010001110","101101111001001",
+            "111100110001110","011100111101111","111001010010010","111101111101111")
+HASH_GLYPH=("01101100","01101100","11111110","01101100","11111110","01101100","01101100","00000000")
+
+
+def tile_from(rows):
+    """rows: eight strings of NES colour digits 0-3."""
+    lo=bytes(sum((int(c)&1)<<(7-x) for x,c in enumerate(r)) for r in rows)
+    hi=bytes(sum((int(c)>>1)<<(7-x) for x,c in enumerate(r)) for r in rows)
+    return lo+hi
+
+
+def n3_panel_page():
+    """Gradius II panel bank for the fourth chapter: eight framed cells with a
+    dark slot number, drawn like the Gradius II labels (dark ink on the light
+    box, rows 2-6), and a '#' in the white Gradius II letter style."""
+    from hud import g2_panel
+    page=bytearray(g2_panel())
+    frame=page[(0xfc-0xc0)*16:(0xfd-0xc0)*16]
+    rows=[''.join(str(((frame[y]>>(7-x))&1)|(((frame[8+y]>>(7-x))&1)<<1)) for x in range(8)) for y in range(8)]
+    for k,bits in enumerate(DIGITS_3X5):
+        cell=[list(r) for r in rows]
+        for y in range(5):
+            for x in range(3):
+                if bits[3*y+x]=='1':cell[2+y][3+x]='0'
+        page[(N3_BOX_DIGIT+k-0xc0)*16:(N3_BOX_DIGIT+k-0xbf)*16]=tile_from([''.join(r) for r in cell])
+    page[(N3_HASH-0xc0)*16:(N3_HASH-0xbf)*16]=tile_from(HASH_GLYPH)
+    return bytes(page)
+
+
+def name_tiles(k):
+    from hud import letter
+    text=N3_NAMES[k]
+    tiles=[N3_HASH if c=='#' else letter(c) for c in text]
+    if len(tiles)>18:raise ValueError('Weapon label exceeds the HUD')
+    left=(18-len(tiles))//2
+    return bytes(left)+bytes(tiles)+bytes(18-left-len(tiles))
+
+
 @lru_cache(1)
 def art():
     src=source();w=src.win((1,4,5));graphics=src.win(BANKS_14)
@@ -84,24 +133,22 @@ def pack(atlas,storage,db,font_page):
         k=min(atlas.free[page]);atlas.free[page].remove(k)
         atlas.pages[page][k]=pattern;mapping[pattern]=k
         ptr=page*1024+16*k;atlas.cart[ptr:ptr+16]=pattern
-    letters=[lettering(label) for label in labels]
-    patterns=sorted({t for line in letters for _,_,t in line})
-    font=atlas.assign(patterns,3)
-    if font is None:raise ValueError('RC-764 weapon typeface')
-    regs,slots=font
-    descriptors=[]
-    for line in letters:
-        native=[];end=None
-        for x,width,pattern in line:
-            if end is not None and x-end>=3:native.append(0)
-            native.append(64+slots[pattern]);end=x+width
-        if len(native)>18:raise ValueError('Weapon label exceeds the HUD')
-        left=(18-len(native))//2
-        descriptors.append(bytes(left)+bytes(native)+bytes(18-left-len(native)))
+    # The panel spells the 36 names in the Gradius II letters of its own page,
+    # with the stroke count of each original nameplate as the check.
+    descriptors=[name_tiles(k) for k in range(len(labels))]
+    for k,label in enumerate(labels):
+        if len(lettering(label))!=len(N3_NAMES[k].replace(' ','')):
+            raise ValueError(('RC-764 nameplate text',k,N3_NAMES[k]))
+    panel=len(atlas.cart)//1024
+    atlas.cart.extend(n3_panel_page())
+    atlas.pages.append([bytes(atlas.cart[1024*panel+16*t:1024*panel+16*t+16]) for t in range(64)])
+    atlas.free.append(set())
+    regs=[page,page,panel]
     bank,base=storage.intern(b''.join(descriptors))
     w=source().win((1,4,5))
     out=f'GOFER_HUD_PAGE = {page}\nGOFER_LABEL_BANK = {bank}\nGOFER_LABEL_PTR = {base}\n'
     out+=db('gofer_hud_deck',[page,*regs])
+    out+=f'N3_BOX_DIGIT = {N3_BOX_DIGIT}\n'
     out+=db('gofer_button_names',[mapping[t] for t in forms])
     caps=w.raw(w.word(0x94cc)+1,64)
     names=bytearray()

@@ -52,6 +52,18 @@ lat_pad=$65a2
 lat_oldpad=$65a4
 lat_group=$65a6
 lat_hitset=$65a7
+lat_panel_row=$6100              ; 28 tiles of panel row 6 (page B, columns 2-29)
+lat_window_rows=$611c
+lat_ext_latch=$611d
+lat_panel_latch=$611e
+lat_ext_y=$611f
+lat_ext_lo=$6152
+lat_wait_ext=$6153
+lat_wait_panel=$6154
+LAT_WAIT_EXT=4
+LAT_WAIT_PANEL=19
+GOFER_WAIT_EXT=1
+GOFER_WAIT_PANEL=8
 lat_ptr=$90
 lat_other=$92
 lat_gx=$94
@@ -113,45 +125,6 @@ lat_aux_probe:
  pad $a047,$ff
  jmp lat_nmi
 
-; The Gofer footer lives in the other CIRAM page. Do its two name runs in
-; a quiet VBlank and publish the four pattern registers at the footer IRQ.
-gofer_hud_upload:
- lda gofer_hud_pending
- beq @done
- lda lat_count
- ora lat_arena_pending
- bne @done
- lda #$83
- sta $e000
- bit $2002
- lda #$20
- sta $2006
- lda #$48
- sta $2006
- ldx #0
-@meter:
- lda gofer_hud_buttons,x
- sta $2007
- inx
- cpx #16
- bcc @meter
- lda #$20
- sta $2006
- lda #$87
- sta $2006
- ldx #0
-@label:
- lda gofer_hud_text,x
- sta $2007
- inx
- cpx #18
- bcc @label
- lda #$82
- sta $e000
- lda #0
- sta gofer_hud_pending
-@done:
- rts
 gofer_hud_banks:
  lda gofer_footer_regs
  sta $a000
@@ -173,6 +146,55 @@ lat_pilot_shape:
 @body:
  lda pose
  jmp lat_ship_pose
+; Salamander row 6: first pilot's lives, then the Gradius II meter.
+lat_panel_build:
+ lda gofer_on
+ bne @done                       ; the fourth chapter builds its own row
+ jsr lat_panel_lives
+ ldx #23
+@meter:
+ lda lat_meter_row,x
+ sta lat_panel_row+4,x
+ dex
+ bpl @meter
+ lda #1
+ sta gofer_hud_pending
+@done:
+ rts
+
+; Nemesis 3 slot X (0-7) as three Gradius II cells, state in gofer_index:
+; 0 open (frame with the slot number), 2 marked, 4 full, 6 full and marked.
+; Marked slots show the lit box. X is kept.
+gofer_panel_slot:
+ txa
+ pha
+ sta lat_scratch
+ asl a
+ adc lat_scratch
+ tay
+ lda gofer_index
+ lsr a
+ sta lat_scratch
+ asl a
+ adc lat_scratch
+ tax
+ lda gofer_slot_cells,x
+ sta lat_panel_row+4,y
+ lda gofer_slot_cells+1,x
+ sta lat_panel_row+5,y
+ lda gofer_slot_cells+2,x
+ sta lat_panel_row+6,y
+ pla
+ tax
+ lda gofer_index
+ bne @done
+ txa
+ clc
+ adc #N3_BOX_DIGIT
+ sta lat_panel_row+5,y
+@done:
+ rts
+
  pad $a0ca,$ff
  jmp lat_irq
 
@@ -311,6 +333,7 @@ lat_configure_objects:
  rts
 
 lat_prime:
+ jsr lat_window
  lda #1
  sta lat_off
  jsr lat_chr
@@ -360,7 +383,7 @@ lat_prime:
  jsr lat_next_yrow
  inc lat_row
  lda lat_row
- cmp lat_field_rows
+ cmp lat_window_rows
  bcc @preload
  lda #0
  sta lat_off
@@ -387,35 +410,144 @@ lat_clear_nt:
  bne @page
  rts
 
+; Page B, as the Nemesis screen: rows 0-4 continue the floor below the map
+; window (lines 168-207), row 5 is blank, row 6 holds the lives and the
+; meter (line 224) and row 7 the score line (line 232), in Gradius II tiles.
 lat_meter:
  lda gofer_on
  bne @footer_attrs
+ jsr lat_panel_build
+ jsr gofer_hud_upload
+ lda #$83
+ sta $e000
  lda #$20
  sta $2006
- lda #$44
+ lda #$e2
  sta $2006
  ldx #0
-@slot:
- lda lat_meter_row,x
+@line:
+ lda lat_panel_line,x
  sta $2007
  inx
- cpx #24
- bcc @slot
+ cpx #28
+ bcc @line
 @footer_attrs:
  lda #$23
  sta $2006
- lda #$c0
+ lda #$c8
  sta $2006
  ldx #8
- lda gofer_on
- beq @ink
- ldx #16
-@ink:
- lda #255
+ lda #$f0                       ; rows 6 and 7 use the panel palette
 @color:
  sta $2007
  dex
  bne @color
+ rts
+
+; Rows drawn from the map: the MSX window (21 or 22), or 26 in the vertical
+; Salamander fields, where the map itself fills the screen down to line 207.
+; The first raster split ends that window; the second shows the panel.
+lat_window:
+ lda lat_field_rows
+ ldx axis
+ beq @rows
+ lda #26
+@rows:
+ sta lat_window_rows
+ asl a
+ asl a
+ asl a
+ sta lat_ext_latch              ; 8 * rows, first line below the window
+ clc
+ adc #41
+ sta lat_panel_latch            ; the panel split, measured to come in line 215
+ lda lat_ext_latch
+ eor #$ff
+ clc
+ adc #238
+ sta lat_ext_latch              ; 237 - 8 * rows: two lines before the first split
+ ldx #LAT_WAIT_EXT
+ ldy #LAT_WAIT_PANEL
+ lda gofer_on
+ beq @waits
+ ldx #GOFER_WAIT_EXT
+ ldy #GOFER_WAIT_PANEL
+@waits:
+ stx lat_wait_ext
+ sty lat_wait_panel
+ lda lat_window_rows
+ sec
+ sbc #21
+ asl a
+ asl a
+ asl a
+ sta lat_ext_y                  ; page B row of line 8 * rows
+ asl a
+ asl a
+ sta lat_ext_lo
+ rts
+
+; Lives icon and two digits, as in Gradius II. X is kept.
+lat_panel_lives:
+ lda #$e4
+ sta lat_panel_row
+ lda lat_lives
+ ldy #$c0
+@tens:
+ cmp #10
+ bcc @units
+ sbc #10
+ iny
+ bne @tens
+@units:
+ ora #$c0
+ sta lat_panel_row+2
+ sty lat_panel_row+1
+ lda #0
+ sta lat_panel_row+3
+ rts
+
+; Row 6 and, in the fourth chapter, the name of the marked slot on row 7,
+; uploaded to page B in a quiet VBlank.
+gofer_hud_upload:
+ lda gofer_hud_pending
+ beq @done
+ lda lat_count
+ ora lat_arena_pending
+ bne @done
+ lda #$83
+ sta $e000
+ bit $2002
+ lda #$20
+ sta $2006
+ lda #$c2
+ sta $2006
+ ldx #0
+@meter:
+ lda lat_panel_row,x
+ sta $2007
+ inx
+ cpx #28
+ bcc @meter
+ lda gofer_on
+ beq @shown
+ lda #$20
+ sta $2006
+ lda #$e7
+ sta $2006
+ ldx #0
+@label:
+ lda gofer_hud_text,x
+ sta $2007
+ inx
+ cpx #18
+ bcc @label
+@shown:
+ lda #$82
+ sta $e000
+ lda #0
+ sta gofer_hud_pending
+@done:
  rts
 
 lat_origin:
@@ -478,7 +610,7 @@ lat_row_strip:
  rts
 
 lat_column_strip:
- lda lat_field_rows
+ lda lat_window_rows
  sta lat_dim
 @cell:
  jsr lat_sample
@@ -718,10 +850,13 @@ lat_nmi:
 @single:
  lda #0
  sta $f000
- lda #67
+ lda lat_ext_latch
  sta $e010
  lda #2
  sta $f000
+ lda #10
+ sta gofer_irq_step              ; the next interrupt ends the map window
+ jsr gofer_hud_upload
 @mirroring:
  lda #$82
 @set_mirror:
@@ -783,6 +918,9 @@ lat_irq:
 @field:
  lda gofer_on
  beq @footer
+ lda gofer_irq_step
+ cmp #10
+ bcs @footer                     ; the two splits after the field's bands
  txa
  pha
  jsr gofer_wr_raster
@@ -792,10 +930,46 @@ lat_irq:
  pla
  rti
 @footer:
+ ; Both splits come two lines early. The page and address changes wait for
+ ; the horizontal blank before the line, as the band CHR writes do.
+ txa
+ pha
+ lda gofer_irq_step
+ cmp #11
+ bcs @panel
+ ; Below the map window: page B rows 0-5 with the field's horizontal scroll
+ ; (the floor that continues it), keeping the field's patterns.
+ inc gofer_irq_step
+ sta $f010
+ lda lat_panel_latch          ; the panel split, two lines before 216
+ sta $e010
+ lda #2
+ sta $f000
+ lda #0
+ bit $2002
+ sta $2006
+ lda lat_ext_y
+ sta $2005
+ lda lat_show_x
+ sta $2005
+ lsr a
+ lsr a
+ lsr a
+ ora lat_ext_lo
+ ldx lat_wait_ext
+@wait:
+ dex
+ bne @wait
+ ldx #$83
+ stx $e000
+ sta $2006
+ pla
+ tax
+ pla
+ rti
+@panel:
  lda #0
  sta $f000
- lda #$83
- sta $e000
  lda gofer_on
  beq @original
  jsr gofer_hud_banks
@@ -806,11 +980,17 @@ lat_irq:
  lda #COMMON_HUD
  sta $b010
 @origin:
- bit $2002
  lda #$20
+ bit $2002
  sta $2006
- lda #0
+ lda #$a0                        ; line 216: page B row 5, then the panel rows
+ ldx lat_wait_panel
+@hold:
+ dex
+ bne @hold
  sta $2006
+ pla
+ tax
  pla
  rti
 
@@ -958,7 +1138,8 @@ lat_move_view:
  sta lat_py
 @origin:
  jsr lat_origin
- ldx #20
+ ldx lat_window_rows
+ dex
 @bottom:
  jsr lat_next_yrow
  dex

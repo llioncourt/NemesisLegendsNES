@@ -323,21 +323,26 @@ def verify_gear(rom,labels,words,selector):
     if any(tile(0)):raise ValueError('Nonblank footer backdrop')
     for code,expected in zip(table('gofer_button_names',8),forms,strict=True):
         if tile(code)!=expected:raise ValueError('RC-764 equipment button pixels')
+    # The panel spells each nameplate in the Gradius II letters of the fourth
+    # page: the text reads back as the name, with one letter per stroke of
+    # the original nameplate, and the page is the generated panel page.
+    from gofer_gear import N3_NAMES, N3_HASH, n3_panel_page
+    panel=n3_panel_page()
+    if rom[base+1024*deck[3]:base+1024*deck[3]+1024]!=panel:raise ValueError('RC-764 panel page')
     font_table=w.word(0x4f6f);ink_total=0;glyphs=set()
+    def char(n):
+        if n==0:return ' '
+        if n==N3_HASH:return '#'
+        if 0xc0<=n<=0xc9:return chr(48+n-0xc0)
+        if 0xca<=n<=0xe3:return chr(65+n-0xca)
+        raise ValueError(('Nameplate tile',hex(n)))
     for k,line in enumerate(images):
         raw=font.raw(font.word(font_table+2*k),72)
-        origin=[[bool(raw[x//8*8+y]&(128>>(x%8))) for x in range(72)] for y in range(1,8)]
-        rendered=[[False]*72 for _ in range(7)]
+        ink_total+=sum(bin(b).count('1') for b in raw)
         strip=read(words[0],words[1]+18*k,18)
-        chars=[tile(n) for n in strip if n]
-        for (x,width,_),glyph in zip(lettering(line),chars,strict=True):
-            glyphs.add(glyph)
-            for y in range(7):
-                for dx in range(width):
-                    bit=128>>((8-width)//2+dx)
-                    rendered[y][x+dx]=bool(glyph[y+9]&bit)
-        if rendered!=origin:raise ValueError(('Weapon legend source strokes',k))
-        ink_total+=sum(map(sum,rendered))
+        if ''.join(map(char,strip)).strip()!=N3_NAMES[k]:raise ValueError(('Nameplate text',k))
+        if len(lettering(line))!=len(N3_NAMES[k].replace(' ','')):raise ValueError(('Nameplate strokes',k))
+        glyphs.update(n for n in strip if n)
     caps=table('gofer_gear_caps',64)
     if caps!=w.raw(w.word(0x94cc)+1,64):raise ValueError('Purchase limits')
     for kit in range(4):

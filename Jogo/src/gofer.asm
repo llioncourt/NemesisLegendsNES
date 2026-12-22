@@ -830,12 +830,8 @@ gofer_wr_deck3:
  ldy gofer_field_deck+7,x
  sta $b000
  sty $b010
- ldx gofer_irq_step
- cpx #8
- bne @step
- lda #238                        ; the footer keeps its line: 18 after band 10
- sta $e010
-@step:
+ ; Band 10 is followed by the end of the window 16 lines later, two lines
+ ; before line 176, with the same reload: lat_irq takes it from there.
  pla
  tay
  inc gofer_irq_step
