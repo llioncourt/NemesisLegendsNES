@@ -184,7 +184,7 @@ lat_start:
 @salamander:
  lda #0
  sta gofer_on
- lda #21
+ lda #26
  sta lat_field_rows
  sei
  ldx #$ff
@@ -718,7 +718,7 @@ lat_nmi:
 @single:
  lda #0
  sta $f000
- lda #67
+ lda #27
  sta $e010
  lda #2
  sta $f000
@@ -958,7 +958,7 @@ lat_move_view:
  sta lat_py
 @origin:
  jsr lat_origin
- ldx #20
+ ldx #25
 @bottom:
  jsr lat_next_yrow
  dex
