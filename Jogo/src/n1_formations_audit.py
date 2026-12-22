@@ -58,10 +58,13 @@ def verify(rom, labels, end_bank):
     require("s4_sector_tick", tick, op(0x20, "field_open_groups"),
             bytes.fromhex("a5110a0a0a0a0d5271a8") + op(0xb9, "sectors"),
             op(0x20, "fourth_fliers"), op(0x20, "s4_walkers"), op(0x4c, "s4_ground_wave"))
-    entry = code(third, "n1_field_tick", "s4_walkers")[:9]
-    if entry[:3] != op(0xad, 0x7d4f) or entry[3] != 0xf0 or entry[5:8] != op(0xce, 0x7d4f) or entry[8] != 0x60:
+    entry = code(third, "n1_field_tick", "s4_walkers")[:17]
+    if entry[:8] != bytes([0xa9, 0]) + op(0x8d, 0x7d47) + op(0x8d, 0x7dc7)[:3]:
+        raise ValueError(("Field 1/2 per-update flags", entry.hex()))
+    gate = entry[8:]
+    if gate[:3] != op(0xad, 0x7d4f) or gate[3] != 0xf0 or gate[5:8] != op(0xce, 0x7d4f) or gate[8] != 0x60:
         raise ValueError(("Field 1/2 startup gate", entry.hex()))
-    if branch_to(entry, 0xf0, labels["n1_field_tick"], labels["s4_sector_tick"]) != [3]:
+    if branch_to(gate, 0xf0, labels["n1_field_tick"] + 8, labels["s4_sector_tick"]) != [3]:
         raise ValueError("Field 1/2 gate does not enter the shared producers")
 
     # 2. Fields 1 and 2 call the shared producers from the resident world update.

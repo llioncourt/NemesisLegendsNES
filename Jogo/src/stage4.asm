@@ -105,8 +105,12 @@ s4_sector_tick:
  rts
 
 ; Fields 1 and 2. p00:$420E holds the producers for E129 = $40 updates after
-; the field starts; then the same tandas and sector producers as stage 4.
+; the field starts; then the same tandas and sector producers as stage 4,
+; with the per-update shot latch (E112) and tanda-entry flag (E124) cleared.
 n1_field_tick:
+ lda #0
+ sta s2_shot_latch
+ sta s3_emitted
  lda n1_delay
  beq s4_sector_tick
  dec n1_delay
