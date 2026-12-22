@@ -463,7 +463,7 @@ lat_bolts:
  clc
  adc lat_bullet_dy,x
  sta lat_bullety,x
- cmp #168
+ cmp lat_draw_limit              ; the window's bottom (168, or 208 in vertical fields)
  bcs @remove
  ldy two_players
 @pilot:

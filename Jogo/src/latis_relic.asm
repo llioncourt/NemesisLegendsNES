@@ -41,7 +41,7 @@ lat_hidden_tick:
  clc
  adc #8
  sta lat_hidden_y
- cmp #168
+ cmp lat_draw_limit              ; the window's bottom (208 in vertical fields)
  bcs @gone
 @check:
  jmp @contact
