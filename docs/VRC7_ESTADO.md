@@ -19,6 +19,7 @@ Desde 16/12/2026 o projeto segue a ROM VRC7 do Codex (mapper 85, EverDrive N8 or
 | CP0036 | `3703235` | `893cbe46…` | Nemesis 2: inimigos do MSX dos sete planetas e do mundo natal no azul de três tons do Gradius II (aprovado pelo dono) |
 | CP0037 | `8efe87a` | `f4918650…` | Campo 3 do Salamander: luz nas dobras das paredes de carne e contorno vermelho (aprovado pelo dono) |
 | CP0038 | `8ae9c40` | `cc2a98c2…` | Campo 1 do Nemesis 3: sóis laranja com redemoinhos vermelhos, luz no centro e coroa de chamas (aprovado pelo dono). A faixa 10 passa a começar numa página com tile 0 vazio em todos os campos: some a linha pontilhada logo acima do painel, que existia no campo 6 desde a CP0030 |
+| CP0039 | `7f2a703` | `43954d01…` | Formações do primeiro Nemesis tiradas do MSX nas fases 1 e 2: filas de 6 na altura e no ritmo do MSX, andarilhos e saltadores da fase 1, entradas 8 px à direita como no MSX (detalhes e tabela MSX x cartucho em `docs/vrc7/n1-formacoes.md`). Canhões, escotilhas, lançadores, o par e a fila da fase 1 e os prêmios do bônus esperam espaço de CHR. Na fase 1 com tiro, os quadros perdidos sobem de 18,4% para 25,2%, todos no trecho que agora tem os grupos do MSX |
 
 ## Como compilar fora do Windows
 
