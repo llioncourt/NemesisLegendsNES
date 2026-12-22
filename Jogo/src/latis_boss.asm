@@ -370,6 +370,8 @@ lat_part_hit:
  jsr lat_select_view
  jmp @hit
 @defeat:
+ lda gofer_on                    ; Nemesis 3 also ends its bosses here, but
+ bne @burst                      ; its lat_owner is the emitter, not a pilot
  ldy lat_cursor                  ; the pilot of the shot
  lda lat_owner,y
  tay
@@ -380,6 +382,7 @@ lat_part_hit:
  ldx #LAT_CORE                   ; bosses 9 and 10: the stage 7 core
 @award:
  jsr lat_gain
+@burst:
  lda #LAT_BURST_TIME
  sta lat_boss_burst
  inc fx_request+SND_0E
