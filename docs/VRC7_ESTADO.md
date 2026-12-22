@@ -14,6 +14,7 @@ Desde 16/12/2026 o projeto segue a ROM VRC7 do Codex (mapper 85, EverDrive N8 or
 | CP0031 | `ca99d2c` | `ff2afe19…` | Trocas de CHR por faixa dentro do apagamento horizontal: somem as linhas pontilhadas nos campos do Nemesis 3 e nos filmes do Salamander e do Nemesis 3 |
 | CP0032 | `42d46fc` | `f8de786e…` | Passos da nave calculados por eixo (duas rampas de 32 entradas no lugar de quatro tabelas de 128): o banco 36 passa de 12 para 452 bytes livres, com o movimento idêntico |
 | CP0033 | `44fd1dd` | `80fa5c69…` | Campo 1 do Salamander no padrão Gradius II: rocha com luz rosa-clara no meio de cada célula, corpo salmão e borda vermelho-escura, rachaduras do MSX mantidas (aprovado pelo dono; detalhes em `docs/vrc7/arte-sal.md`) |
+| CP0034 | `5c9e52c` | `ccc182c5…` | Fases 2 e 4 do Nemesis: as naves que seguem a altura da nave ficam na rampa azul 20/22/02, a formação antes do Big Core, os cinco canhões do vulcão e os tiros vão para as rampas P1 e P0 do Gradius II (aprovado pelo dono; detalhes em `docs/vrc7/arte-n1n2.md`) |
 
 ## Como compilar fora do Windows
 
@@ -44,6 +45,12 @@ Python 3.13 com numpy 2.2.6, Pillow 11.3.0, py65 1.2.0 e z80dis 1.0.6 gera a mes
 `python tools/ares_smoke.py ROM PASTA` abre o Silicon Forge pelo Konami Code, liga a invencibilidade, entra em cada uma das 46 salas pelo Stage Select e voa 2400 quadros atirando. Ele marca tela congelada, escrita descontrolada na PPU e volta ao título. Na ROM do CP0028, as 46 salas passaram.
 
 O ares_sf deve ser compilado com `CORES="fc;md"`: a versão de 19/12 chama `ares_sf_md_reset` e não linka só com o núcleo do Famicom.
+
+## Arte aprovada em 22/12 (CP0033 e CP0034)
+
+O dono aprova cada parte por uma imagem limpa de ANTES e DEPOIS no mesmo quadro do jogo (`/home/claude/qa/aprovar.py` no ambiente de trabalho; as imagens ficam fora do git porque mostram arte dos cartuchos). Folhas com recortes e galerias foram recusadas por excesso de informação.
+
+Conferência da CP0034 no ares_sf: campo 1 do Salamander idêntico à ROM aprovada; Nemesis 2 (fase 1) idêntico à CP0030; Nemesis 3 (campo 1) idêntico à CP0032 a menos da borda do corte do painel; fases 2 e 4 do Nemesis idênticas à CP0030 nos quadros 300, 1200 e 2399, antes de os sprites mudados aparecerem. `g2_terrain.py` (restilo de cenário do Nemesis e do Nemesis 2) entrou desligado: nenhuma sala listada, porque as tentativas por bloco perderam para a CP0031.
 
 ## Espaço no banco 36 (CP0032)
 
