@@ -67,7 +67,6 @@ from revision_audit import verify_revision
 from combat_audit import verify_combat
 from hud import field_hud
 from flight_audit import audit_cart, labels_from_listing
-from g2_terrain import restyle_rooms, TERRAIN_ROOMS
 
 BANK = 8192
 MODULE_BANKS = 25
@@ -451,7 +450,6 @@ def main():
         return decorate
     for index,room in enumerate(rooms):
         room["chr"]=install_ink(room["chr"],inks[int(index>=12)])
-    terrain_style=restyle_rooms(rooms,protected={2:{2}},enabled=TERRAIN_ROOMS)
     from latis_fields import shared_sprite_pages
     shared=shared_sprite_pages(ship_page[0],fifth_page,seventh_page,eighth_page)
     shared.update({ship_page[1]+3:ship_page[0]+3,59:47,60:46,
