@@ -533,9 +533,15 @@ lat_shot_impact:
  inc fx_request+SND_03
  lda lat_face,x
  and #$c0
- beq @hit
+ beq @score
  lda #$81
  sta lat_kind,x
+@score:
+ ldy lat_cursor                  ; the pilot of the shot
+ lda lat_owner,y
+ tay
+ ldx #LAT_KILL
+ jsr lat_gain
 @hit:
  sec
  rts
@@ -608,7 +614,8 @@ lat_collect:
  inc fx_request+SND_07
  lda #0
  sta lat_kind,x
- rts
+ ldx #LAT_CAPSULE
+ jmp lat_gain
 @next:
  dey
  bpl @pilot

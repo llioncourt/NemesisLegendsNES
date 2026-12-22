@@ -370,6 +370,16 @@ lat_part_hit:
  jsr lat_select_view
  jmp @hit
 @defeat:
+ ldy lat_cursor                  ; the pilot of the shot
+ lda lat_owner,y
+ tay
+ ldx #LAT_BOSS
+ lda lat_boss_id
+ cmp #9
+ bcc @award
+ ldx #LAT_CORE                   ; bosses 9 and 10: the stage 7 core
+@award:
+ jsr lat_gain
  lda #LAT_BURST_TIME
  sta lat_boss_burst
  inc fx_request+SND_0E

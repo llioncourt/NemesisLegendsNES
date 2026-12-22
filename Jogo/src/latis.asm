@@ -53,7 +53,7 @@ lat_oldpad=$65a4
 lat_group=$65a6
 lat_hitset=$65a7
 lat_panel_row=$6100              ; 28 tiles of panel row 6 (page B, columns 2-29)
-lat_window_rows=$6130            ; ten bytes from lat_window_table
+lat_window_rows=$6130            ; twelve bytes from lat_window_table
 lat_ext_latch=$6131
 lat_panel_latch=$6132
 lat_ext_y=$6133
@@ -65,6 +65,18 @@ lat_ext_count=$613c
 lat_panel_lo=$6137               ; eighth byte of lat_window_table
 lat_draw_limit=$6138             ; actors from this y down are not drawn
 lat_out_limit=$6139              ; actors moving down are removed here
+LATE_WINDOW_BANK=ACTOR_BANK      ; late_window.asm, at $C000
+LATE_SCORE_BANK=COMBAT_BANK      ; late_panel.asm, at $C000
+lat_text_at=$613a                ; low byte of the row 7 text in page B
+lat_text_end=$613b               ; its length
+lat_score_row=$6140              ; Salamander: row 7 columns 5-29 (gofer_hud_text in Nemesis 3)
+lat_score2=score_bcd+3           ; second pilot's score, units of 10 points like score_bcd
+lat_gain_lo=$428                 ; points waiting for the score, units of 100, per pilot
+lat_gain_hi=$42a
+lat_score_steps=$42c
+lat_score_dirty=$42d
+lat_score_tmp=$42e
+lat_score_n=$42f
 LAT_WAIT_EXT=3
 LAT_WAIT_PANEL=19
 GOFER_WAIT_EXT=1
@@ -331,6 +343,8 @@ lat_configure_objects:
  rts
 
 lat_prime:
+ lda #LATE_WINDOW_BANK
+ sta $9000
  jsr lat_window
  lda #1
  sta lat_off
@@ -363,6 +377,8 @@ lat_prime:
  lda #$83
  sta $e000
  jsr lat_clear_nt
+ lda #LATE_WINDOW_BANK
+ sta $9000
  jsr lat_meter
  lda #$82
  sta $e000
@@ -409,86 +425,6 @@ lat_clear_nt:
  bne @page
  rts
 
-; Page B, as the Nemesis screen: rows 0-4 continue the floor below the map
-; window (lines 168-207), row 5 is blank, row 6 holds the lives and the
-; meter (line 224) and row 7 the score line (line 232), in Gradius II tiles.
-lat_meter:
- lda gofer_on
- bne @footer_attrs
- jsr lat_panel_build
- jsr gofer_hud_upload
- lda #GOFER_AUX_BANK             ; the score line lives in the auxiliary bank
- sta $9000
- lda #$83
- sta $e000
- lda #$20
- sta $2006
- lda #$e2
- sta $2006
- ldx #0
-@line:
- lda lat_panel_line,x
- sta $2007
- inx
- cpx #28
- bcc @line
-@footer_attrs:
- lda #$23
- sta $2006
- lda #$c8
- sta $2006
- ldx #8
- lda #$f0                       ; rows 6 and 7 use the panel palette
-@color:
- sta $2007
- dex
- bne @color
- rts
-
-; Rows drawn from the map: the MSX window (21 or 22), or 26 in the vertical
-; Salamander fields, where the map itself fills the screen down to line 207.
-; The first raster split ends that window; the second shows the panel.
-; Per screen: window rows, VBlank latch to two lines before the first split
-; (237 - 8 * rows), latch from there to the panel split, page B row below
-; the window (* 8 and * 32), the two waits into the horizontal blank
-; (measured in the I/O log) and the panel's page B address. The Salamander
-; shows page B row 5 at lines 208-223 (the field's empty cell, then blank
-; patterns) and splits in line 215; the Nemesis 3, whose window ends at
-; 175, keeps rows 0-3 for the floor and splits in line 207 to rows 4-7.
-; Columns: Salamander, vertical Salamander, Nemesis 3.
-lat_window:
- ldx #2
- lda gofer_on
- bne @copy
- ldx axis
-@copy:
- ldy #0
-@value:
- lda lat_window_table,x
- sta lat_window_rows,y
- inx
- inx
- inx
- iny
- cpy #10
- bne @value
- rts
-lat_window_table:
- db 21,26,22
- db 237-8*21,237-8*26,237-8*22
- db 41+8*21,41+8*26,256-31
- db 0,8*5,0
- db 0,32*5,0
- db LAT_WAIT_EXT,LAT_WAIT_EXT,GOFER_WAIT_EXT
- db LAT_WAIT_PANEL,LAT_WAIT_PANEL,GOFER_WAIT_PANEL
- db $a0,$a0,$80
- ; Enemies leave at the bottom of the window. The MSX window ends at 168
- ; (drawn above 168, removed at 176); in vertical Salamander fields the
- ; window shows the map down to line 207, so they go on to the screen edge
- ; (owner's decision, 22/12/2026).
- db 168,208,168
- db 176,216,176
-
 ; Lives icon and two digits, as in Gradius II. X is kept.
 lat_panel_lives:
  lda #$e4
@@ -531,20 +467,17 @@ gofer_hud_upload:
  inx
  cpx #28
  bcc @meter
- lda gofer_on
- beq @shown
- lda #$20
- sta $2006
- lda #$e7
+ lda #$20                        ; row 7: the score line (Salamander) or the
+ sta $2006                       ; marked slot's name (Nemesis 3)
+ lda lat_text_at
  sta $2006
  ldx #0
 @label:
  lda gofer_hud_text,x
  sta $2007
  inx
- cpx #18
+ cpx lat_text_end
  bcc @label
-@shown:
  lda #$82
  sta $e000
  lda #0
@@ -1258,9 +1191,33 @@ lat_frame:
 @present:
  jsr lat_oam
  jsr lat_publication
+ lda #LATE_SCORE_BANK            ; points of this frame into the score
+ sta $9000
+ jsr lat_score_tick
  lda #1
  sta ready
  jmp lat_frame
+
+; A scoring event of the MSX (lat_points, units of 100 points). X = event
+; times 2, Y = pilot. lat_score_tick moves the points into the score.
+lat_gain:
+ lda lat_points,x
+ clc
+ adc lat_gain_lo,y
+ sta lat_gain_lo,y
+ lda lat_points+1,x
+ adc lat_gain_hi,y
+ sta lat_gain_hi,y
+ rts
+; MSX values, read back by the build against the MSX cartridge: an enemy
+; shot down 1 (p02:8C8D), the capsule 5 (p02:97F8), a boss 100 (p02:9C22),
+; the stage 7 core 500 (p12:A065).
+LAT_KILL=0
+LAT_CAPSULE=2
+LAT_BOSS=4
+LAT_CORE=6
+lat_points:
+ dw 1,5,100,500
 
 lat_controls:
  jsr lat_poll_pad

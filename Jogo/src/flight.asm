@@ -2470,6 +2470,7 @@ story_free_40:
  include "hud_layout.asm"
  include "stone_field.asm"
  include "actor_tables.inc"
+ include "late_window.asm"
 story_free_41:
  pad $e000,$ff
  base $c000
@@ -2484,6 +2485,7 @@ story_free_42:
  include "first_wave.asm"
  include "capsules.asm"
  include "combat_tables.inc"
+ include "late_panel.asm"
 story_free_43:
  pad $e000,$ff
  base $c000
