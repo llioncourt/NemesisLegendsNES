@@ -237,10 +237,16 @@ def verify_narrative(rom,labels,ids,film_root,first,expected):
 
 
 def verify_actors(rom,labels):
-    """Read the banked NES OAM records and undo OAM reflection at the pixel level."""
-    from assets import RGB
-    from extract_nemesis3_msx import PAL
+    """Read the banked NES OAM records back and redraw every pose.
+
+    Since the Gradius II restyle the MSX layers of a pose merge into one sprite
+    of three tones (gofer_style). The pixels must keep the MSX silhouette (the
+    union of the layers, plus the small enclosed holes drawn as the dark
+    tone), show the tones gofer_style derives from the MSX colours, and use
+    one sprite palette per pose.
+    """
     from gofer_actors import actor_frames
+    from gofer_style import msx_pose,sprite_tones,sprite_palette,sprite_slots
 
     def read(bank,pc,n):
         start=16+bank*8192+(pc&8191)
@@ -253,6 +259,7 @@ def verify_actors(rom,labels):
     base=16+16384*rom[4]
     fixed=list(read(3,labels['sequel_obj_registers'],3))
     palette=read(3,labels['sprite_palettes'],16)
+    inks=[tuple(palette[4*i+1:4*i+4]) for i in range(4)]
     original=source();report=[]
     for stage in range(1,12):
         i=stage-1
@@ -270,35 +277,36 @@ def verify_actors(rom,labels):
             if offset!=first or size!=len(source_sets[kind]):raise ValueError(('OBJ repertoire',stage,kind))
             first+=size
             for addr,pose in zip(poses[offset:offset+size],source_sets[kind],strict=True):
+                pic,x0,y0=msx_pose(pose,sprite)
+                group=sprite_palette(pic,inks)
+                want=sprite_slots(sprite_tones(pic),inks[group])
+                h,w=pic.shape
+                drawn=np.zeros((h+32,w+32),np.uint8)
                 parts=read(bank,addr,1)[0]
-                pieces=iter(struct.iter_unpack('BBBB',read(bank,addr+1,4*parts)))
-                for dx,dy,pattern,msx_color in pose:
-                    target=np.array(PAL[msx_color&15],dtype=int)
-                    def cost(index):
-                        delta=np.asarray(RGB[palette[index]],dtype=int)-target
-                        return int((delta*delta*np.array([3,5,2])).sum())
-                    selected=min((v for v in range(16) if v%4),key=cost)
-                    for side in range(2):
-                        rows=sprite[8*pattern+side*16:8*pattern+side*16+16]
-                        if not any(rows):continue
-                        y,tile,attr,x=next(pieces)
-                        if (signed(x),signed(y))!=(dx+side*8,dy) or not tile&1:
-                            raise ValueError(('OBJ position or pattern table',stage,kind,pattern))
-                        tile0=(tile&63)&~1
-                        pos=base+regs[tile//64]*1024+tile0*16
-                        hardware=rom[pos:pos+32]
-                        for h,row in enumerate(rows):
-                            v=15-h if attr&128 else h
-                            top=16*(v//8)+v%8
-                            for col in range(8):
-                                bit=col if attr&64 else 7-col
-                                index=(hardware[top]>>bit&1)+2*(hardware[top+8]>>bit&1)
-                                opaque=bool(row&(128>>col))
-                                if bool(index)!=opaque or opaque and palette[4*(attr&3)+index]!=palette[selected]:
-                                    raise ValueError(('OBJ PPU pixels',stage,kind,pattern,h,col))
-                                pixels+=opaque
-                        cells+=1
-                if next(pieces,None) is not None:raise ValueError(('Unexpected OBJ cell',stage,kind))
+                for y,tile,attr,x in struct.iter_unpack('BBBB',read(bank,addr+1,4*parts)):
+                    if not tile&1 or attr&3!=group:
+                        raise ValueError(('OBJ pattern table or palette',stage,kind,tile,attr))
+                    tile0=(tile&63)&~1
+                    pos=base+regs[tile//64]*1024+tile0*16
+                    hw=rom[pos:pos+32]
+                    oy,ox=signed(y)-y0,signed(x)-x0
+                    if oy<0 or ox<0 or oy>h or ox>w:raise ValueError(('OBJ position',stage,kind))
+                    for r in range(16):
+                        v=15-r if attr&128 else r
+                        top=16*(v//8)+v%8
+                        for col in range(8):
+                            bit=col if attr&64 else 7-col
+                            index=(hw[top]>>bit&1)+2*(hw[top+8]>>bit&1)
+                            if index:drawn[oy+r,ox+col]=index
+                    cells+=1
+                drawn=drawn[:h,:w]
+                if not np.array_equal(drawn,want):
+                    raise ValueError(('OBJ PPU pixels',stage,kind,int((drawn!=want).sum())))
+                silhouette=pic>0
+                extra=(drawn>0)&~silhouette
+                if (silhouette&(drawn==0)).any() or (extra&(drawn!=want)).any():
+                    raise ValueError(('OBJ silhouette',stage,kind))
+                pixels+=int(silhouette.sum())
         if first!=total:raise ValueError(('OBJ dangling pose',stage))
         report.append(dict(stage=stage,source_types=sorted(source_sets),poses=total,
                            nes_cells=cells,checked_opaque_pixels=pixels,chr_pages=regs))

@@ -127,9 +127,11 @@ def compile_courses(atlas,storage):
         grid,attrs,sheet,palette=encode_background(f.image,max_tiles=None)
         if stage in STYLED:
             # Gradius II restyle (gofer_style). Its patterns are new in CHR,
-            # so it gets 90% of the direct conversion's tile count: the
-            # bands then take fewer free slots than before.
-            grid,attrs,sheet,palette=field_background(f,(int(grid.max())+1)*9//10)
+            # so it gets 90% of the direct conversion's tile count (all of it
+            # for the star-only fields): the bands then take fewer free slots
+            # than before.
+            n=int(grid.max())+1
+            grid,attrs,sheet,palette=field_background(f,n if n<32 else n*9//10)
         mapped=np.empty_like(grid,dtype=np.uint8)
         decks=[None]*12
         for band in range(12):
@@ -141,12 +143,23 @@ def compile_courses(atlas,storage):
                            mapped=mapped,regs=decks)
     # Each two-row band has its own mapper IRQ. Allocate the densest
     # hardware windows first, independently of their adjacency in the map.
+    def blank_zero(p):
+        return not any(atlas.pages[p][0])
     for stage,band,ids,patterns in sorted(material,key=lambda q:-len(q[-1])):
         field=fields[stage]
         placement=atlas.assign(patterns)
         if placement is None:
             raise ValueError(('RC-764 field CHR',stage,band,len(patterns),sum(map(len,atlas.free))))
         regs,lut=placement
+        if band==10 and len(set(regs))==4 and not any(map(blank_zero,regs)):
+            # Band 10 needs a page with a blank tile 0 (see below): fit the
+            # band in three pages and give the first register to such a page.
+            three=atlas.assign(patterns,3)
+            if three is None:
+                raise ValueError(('RC-764 band 10 in three pages',stage,len(patterns)))
+            z=next(p for p in range(len(atlas.pages)) if blank_zero(p) and 0 not in atlas.free[p])
+            regs=[z]+list(three[0])
+            lut={pat:64+i for pat,i in three[1].items()}
         field['regs'][band]=regs
         rows=slice(2*band,2*band+2)
         trans=np.zeros(int(field['grid'].max())+1,np.uint8)
@@ -158,8 +171,6 @@ def compile_courses(atlas,storage):
         # band 10's pages. Put a page whose tile 0 is blank in band 10's first
         # register, or that tile shows as a dotted line above the panel.
         regs=list(field['regs'][10])
-        def blank_zero(p):
-            return not any(atlas.pages[p][0])
         k=next((i for i,p in enumerate(regs) if blank_zero(p)),None)
         if k is not None:
             order=[regs[k]]+[p for i,p in enumerate(regs) if i!=k]

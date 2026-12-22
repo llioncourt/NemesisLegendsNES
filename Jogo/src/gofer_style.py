@@ -50,8 +50,9 @@ STYLED = (1,)
 # Per field: the role (family, tone 1 dark / 2 mid / 3 light) of each MSX
 # colour where the default split is wrong, ramp overrides, the share of
 # light pixels wanted (lit core), the light direction ('centre' or 'above'),
-# a flame corona (MSX colour, family, depth) and the weight exponent of the
-# palette choice (lower keeps small materials).
+# a flame corona (MSX colour, family, depth), the weight exponent of the
+# palette choice (lower keeps small materials), the number of palettes and a
+# tile cap.
 FIELD = {
     # Artificial suns (Gradius II stage 1 inks 37/27/16): orange body with
     # red swirls, a peach highlight dithered into the centre (light from the
@@ -61,9 +62,29 @@ FIELD = {
     # Jungle: green foliage with a dark green rim (0A/1A/2A), salmon buds,
     # red vine net, pink and magenta flower. A low weight keeps the buds.
     2: dict(ramp={'green': (0x0A, 0x1A, 0x2A), 'red': (0x06, 0x16, 0x26), 'yellow': (0x18, 0x28, 0x38)},
-            light=0.1, weight=0.3,
+            weight=0.3,
             roles={12: ('green', 2), 2: ('green', 3), 3: ('green', 3), 6: ('red', 1), 8: ('red', 2),
                    9: ('red', 3), 10: ('yellow', 2), 11: ('yellow', 3)}),
+    # Blue waves and streaks (Gradius II blues 22/12/02).
+    3: dict(ramp={'blue': (0x02, 0x12, 0x22)}, roles={4: ('blue', 2), 5: ('blue', 3)}),
+    # Space debris: white and grey metal, yellow and blue parts.
+    5: dict(weight=0.3),
+    # Flesh grass and cell mesh (Gradius II stage 7 inks 36/26/16).
+    6: dict(ramp={'red': (0x16, 0x26, 0x36)}, roles={6: ('red', 1), 8: ('red', 2), 9: ('red', 3)}),
+    # Grey rock columns lit from above with a dark red rim (Gradius II
+    # stage 2 inks 20/10/06), orange floor, red and blue streaks.
+    7: dict(ramp={'yellow': (0x17, 0x27, 0x37), 'grey': (0x06, 0x10, 0x20), 'red': (0x06, 0x16, 0x26)},
+            weight=0.5, light=0.35, direction='above'),
+    # Blue machine corridor with cyan lamps and a magenta organism.
+    8: dict(weight=0.3),
+    # Green maze with a dark green rim, blue walkways.
+    9: dict(ramp={'green': (0x0A, 0x1A, 0x2A)}, weight=0.3,
+            roles={12: ('green', 2), 2: ('green', 3), 3: ('green', 3)}),
+    # Fortress: grey metal plates with blue panels (Gradius II stage 6).
+    # Two palettes and 60 tiles keep it under 256 distinct 4x4 blocks.
+    10: dict(weight=0.5, palettes=2, tiles=60),
+    # Last base: red organism, blue and white machinery.
+    11: dict(weight=0.3),
 }
 
 
@@ -164,7 +185,7 @@ def _radial(solid):
     return score
 
 
-def tones(index, light=0.2, direction='centre', roles=None, flame=None, dither=0):
+def tones(index, light=0.2, direction='centre', roles=None, flame=None, dither=0, holes=0):
     """MSX colour indices (H x W) -> (family name array, tone 1 dark / 2 mid / 3 light, star mask).
 
     Inside each family the MSX colours split into the mid and the light tone
@@ -204,6 +225,14 @@ def tones(index, light=0.2, direction='centre', roles=None, flame=None, dither=0
         fam[zone] = family
         tone[zone] = np.where(depth[zone] <= 2, 1, np.where(depth[zone] <= inner // 2, 2, 3))
     sky = ~solid
+    if holes:
+        # Small black holes inside a mass (pupils, cracks) are drawn detail,
+        # not sky: the light around them is not turned into a rim.
+        lab = _components(sky)
+        size = np.bincount(lab.ravel())
+        border = np.unique(np.concatenate((lab[0], lab[-1])))
+        small = (size[lab] <= holes) & ~np.isin(lab, border)
+        sky = sky & ~small
     pu, pd, pl, pr = (_shift(sky, -1, 0, False), _shift(sky, 1, 0, False),
                       _shift(sky, 0, -1, False), _shift(sky, 0, 1, False))
     edge = solid & (pu | pd | pl | pr)
@@ -257,8 +286,8 @@ def target_colours(index, stage):
     """NES colour wanted at every pixel, before the 16x16 palette limit."""
     cfg = FIELD.get(stage, {})
     ramps = dict(RAMP, **cfg.get('ramp', {}))
-    fam, tone, star, state = tones(index, cfg.get('light', 0.2), cfg.get('direction', 'centre'), cfg.get('roles'),
-                                   cfg.get('flame'), cfg.get('dither', 0))
+    fam, tone, star, state = tones(index, cfg.get('light', 0), cfg.get('direction', 'centre'), cfg.get('roles'),
+                                   cfg.get('flame'), cfg.get('dither', 0), cfg.get('holes', 0))
     out = np.full(index.shape, BLACK, np.uint8)
     # White and grey highlights join the hue family that dominates their block.
     h, w = index.shape
@@ -324,7 +353,7 @@ def choose_palettes(target, extra=(), count=3, weight=0.5):
     for c in chosen:
         p = sorted(pals[c], key=lambda v: -LAB[v, 0])
         palettes.append(tuple(p) + (BLACK,) * (3 - len(p)))
-    while len(palettes) < count:
+    while len(palettes) < 3:
         palettes.append(palettes[-1])
     return palettes, assign
 
@@ -391,7 +420,8 @@ def field_background(course, budget=None):
         w = width
     cfg = FIELD.get(course.number, {})
     target, state = target_colours(index, course.number)
-    palettes, assign = choose_palettes(target, cfg.get('extra', ()), weight=cfg.get('weight', 0.5))
+    palettes, assign = choose_palettes(target, cfg.get('extra', ()), count=cfg.get('palettes', 3),
+                                       weight=cfg.get('weight', 0.5))
     slot = np.zeros(target.shape, np.uint8)
     pal_px = np.repeat(np.repeat(assign, 16, 0), 16, 1)
     for p, pal in enumerate(palettes):
@@ -413,6 +443,8 @@ def field_background(course, budget=None):
     keys = np.empty(cells.shape[:2], object)
     for (y, x) in np.ndindex(keys.shape):
         keys[y, x] = winner[(cells[y, x].tobytes(), int(cell_pal[y, x]), int(cell_light[y, x]))]
+    if 'tiles' in cfg:
+        budget = min(budget or cfg['tiles'], cfg['tiles'])
     keys = _fit(keys, budget)
     patterns = {bytes(16): 0}
     grid = np.zeros(cells.shape[:2], np.uint16)
@@ -423,3 +455,97 @@ def field_background(course, budget=None):
         grid[y, x] = patterns[value]
     ink = bytes(v for pal in palettes for v in (BLACK, *pal)) + panel_palette()
     return grid, assign.astype(np.uint8), b''.join(patterns).ljust(4096, b'\0'), ink
+
+
+# --------------------------------------------------------------------------
+# Sprites: the MSX enemy layers (one colour each) become one Gradius II
+# sprite of three tones in one of the chapter's sprite palettes, which are
+# the Gradius II ones (20/22/02, 20/27/16, 20/12/26, 38/18/08).
+
+def msx_pose(layers, sprgen):
+    """MSX colour picture of a pose: layers [(x, y, pattern, colour)], the
+    first on top. Returns (picture, x0, y0)."""
+    x0 = min(x for x, _, _, _ in layers)
+    y0 = min(y for _, y, _, _ in layers)
+    w = max(x for x, _, _, _ in layers) - x0 + 16
+    h = max(y for _, y, _, _ in layers) - y0 + 16
+    pic = np.zeros((h, w), np.uint8)
+    for x, y, p, colour in reversed(layers):
+        raw = sprgen[8 * p:8 * p + 32]
+        bits = np.unpackbits(np.frombuffer(bytes(raw), np.uint8)).reshape(2, 16, 8)
+        mask = np.concatenate((bits[0], bits[1]), axis=1).astype(bool)
+        if colour & 15:
+            pic[y - y0:y - y0 + 16, x - x0:x - x0 + 16][mask] = colour & 15
+    return pic, x0, y0
+
+
+def sprite_tones(pic, light=0.23):
+    """Gradius II tones of a sprite: 3 dark coloured rim and MSX holes, 1 light
+    for the brighter colour layers and the centre of the mass, 2 mid."""
+    solid = pic > 0
+    h, w = pic.shape
+    # small enclosed holes are drawn detail: they become dark
+    outside = ~solid
+    reach = np.zeros_like(outside)
+    reach[0, :] |= outside[0, :]; reach[-1, :] |= outside[-1, :]
+    reach[:, 0] |= outside[:, 0]; reach[:, -1] |= outside[:, -1]
+    while True:
+        grown = reach | (outside & (_shift(reach, -1, 0, False) | _shift(reach, 1, 0, False)
+                                    | _shift(reach, 0, -1, False) | _shift(reach, 0, 1, False)))
+        if (grown == reach).all():
+            break
+        reach = grown
+    holes = outside & ~reach
+    tone = np.where(solid, 2, 0).astype(np.uint8)
+    cols = [c for c in np.unique(pic[solid]).tolist()]
+    if len(cols) > 1:
+        base = max(cols, key=lambda c: int((pic == c).sum()))
+        for c in cols:
+            if c == base:
+                continue
+            if TMS_LUMA[c] > TMS_LUMA[base] + 25:
+                tone[pic == c] = 1
+            elif TMS_LUMA[c] < TMS_LUMA[base] - 25:
+                tone[pic == c] = 3
+    body = solid | holes
+    tone[holes] = 3
+    sky = ~body
+    pu, pd, pl, pr = (_shift(sky, -1, 0, True), _shift(sky, 1, 0, True),
+                      _shift(sky, 0, -1, True), _shift(sky, 0, 1, True))
+    edge = solid & (pu | pd | pl | pr)
+    thin = solid & ((pu & pd) | (pl & pr))
+    tone[edge & ~thin] = 3
+    # light: the most central mid pixels, lit from the upper left
+    if light:
+        depth = _depth(body, 16).astype(np.float64)
+        ys, xs = np.nonzero(solid)
+        cy, cx = ys.mean() - 0.15 * h, xs.mean() - 0.15 * w
+        yy, xx = np.indices(pic.shape)
+        score = depth - 0.15 * np.hypot(yy - cy, xx - cx)
+        cand = (tone == 2) & ~edge
+        need = int(light * solid.sum()) - int((tone == 1).sum())
+        if need > 0 and cand.any():
+            cut = np.sort(score[cand])[::-1][min(need, int(cand.sum())) - 1]
+            tone[cand & (score >= cut)] = 1
+    return tone
+
+
+def sprite_palette(pic, palettes):
+    """Index of the sprite palette for a pose: the Gradius II class rule (blue,
+    cyan, white, grey and green to the blue ramp, red and yellow to the red
+    one, magenta to the two-hue one), by the hue of the main MSX colour."""
+    solid = pic > 0
+    main = int(np.bincount(pic[solid], minlength=16)[1:].argmax()) + 1
+    fam = FAMILY.get(main, 'grey')
+    want = {'blue': 0x22, 'cyan': 0x22, 'white': 0x22, 'grey': 0x22, 'green': 0x22,
+            'red': 0x27, 'yellow': 0x27, 'magenta': 0x12}[fam]
+    return min(range(len(palettes)), key=lambda i: min(_D[want, v] for v in palettes[i]))
+
+
+def sprite_slots(tone, palette):
+    """Palette slot (1-3) of each tone: light, mid and dark by lightness."""
+    order = sorted((1, 2, 3), key=lambda s: -LAB[palette[s - 1], 0])
+    out = np.zeros(tone.shape, np.uint8)
+    for t, s in zip((1, 2, 3), order):
+        out[tone == t] = s
+    return out
