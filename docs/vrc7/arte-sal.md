@@ -40,8 +40,37 @@ Uma imagem limpa por campo, feita com `/home/claude/qa/aprovar.py`: ANTES (ROM d
 - Folha de cada campo (privada, fora do git): `/home/claude/evidencia/arte-sal/campos/campoN.png`, com quatro recortes do tamanho da tela, cada um com CP0031, a versão nova e o original do MSX lado a lado, desenhados pelo mesmo caminho do build (o mapa inteiro do campo como o build o codifica, sem compilar). Ampliações 4x em `z1_zoom_*.png`.
 - No emulador: `tools/ares_smoke.py` na sala do campo, quadros 300, 1200 e 2399 contra as capturas da CP0030 (`campoN_emulador.png` e a ampliação `campoN_emulador_zoom.png`).
 - Todas as auditorias do build passam. A auditoria do Salamander relê os padrões, as paletas e os atributos de cada campo da ROM pronta e compara com o que o build gerou; ela não precisou mudar.
+- `tools/ares_smoke.py` nas salas 2:0 a 2:6 com a ROM do commit do campo 3 (sha256 23c43d04e023f1993c963b26b5c215a0f57e4c688c538f6bdb656305d5a3d77d): as sete passam, sem tela congelada, sem escrita descontrolada na PPU e sem volta ao título.
+- As mudanças são só de dados (padrões, paletas e atributos dos campos 1 e 3, com o mesmo número de blocos e faixas); nenhum código de quadro mudou.
+
+## Inventário da arte do Salamander e onde o build a converte
+
+| Gráfico | Construtor | Origem hoje | Situação |
+|---|---|---|---|
+| Fundos dos campos 1 a 7 (salas 28 a 34) | `latis_fields.background` → `latis_style.background_art` | caracteres do MSX | campos 1 e 3 no padrão Gradius II; 2, 4, 5, 6 e 7 na conversão direta |
+| Inimigos de cada campo | `latis_art.actor_tables` (`actor_shapes`, `pair_art`) | sprites e matrizes de caracteres do MSX, cor mais próxima nas paletas do *Life Force* | sem mudança (ver abaixo) |
+| Nave combinada dos dois jogadores (tipo 64) | `latis_art.fusion_shapes` | camadas de sprite do MSX | fica como está (nave dos jogadores) |
+| Tiros, explosões, cápsulas | `lat_ship_pose` | arte do *Life Force* (NES) | já é arte de NES |
+| Chefes 1, 2 e 7 | `latis_art.boss_image` | arte de NES do *Gradius II* e do *Life Force* | já é arte de NES |
+| Chefes 3, 4, 5, 6, 8, 9 e 10 | `latis_art.boss_image` → `arenas` | arte do MSX, cor mais próxima | sem mudança |
+| Radar, cartelas, finais e THE END | `latis_story.story_screens` → `film_cart` | telas do MSX, cor mais próxima | sem mudança |
+| Ordens de operação e abertura | `latis_cards.Orders` (montadas em `cinema.py`) | texto na fonte do MSX | sem mudança |
+
+## Inimigos: o que foi tentado e por que não entrou
+
+Com o método aprovado para os inimigos do *Nemesis* (`g2_sprites`, CP0034), cada par 8x16 dos inimigos do Salamander foi redesenhado no mesmo slot de CHR que a conversão direta lhe dava (o voto da maioria das cópias de cada par), para não mudar a alocação do cartucho. O build quebra mais adiante, no *Nemesis 3*: `('RC-764 field CHR', 5, 10, 21, 67)` ou `('RC-764 caption glyph allocation', 17, 26, 77)`. O *Nemesis 3* é alocado depois e reaproveita, por conteúdo, tiles que hoje existem nos pares dos inimigos do Salamander; trocar o desenho desses pares obriga o *Nemesis 3* a usar slots novos, e os 67 a 93 slots livres que sobram estão espalhados. Protegendo os pares de uma cor só, o build passa e as sete salas passam no `ares_smoke`, mas só uns 40 de 210 pedaços mudam, o que não vale levar ao dono. O patch ficou fora do git, em `/home/claude/evidencia/arte-sal/inimigos_g2_inplace.patch`.
+
+Segunda tentativa, sobre a CP0039: gravar os pares novos só depois da última alocação de CHR do build (`finish_enemies`), com as alocações seguintes vigiadas, para que nenhuma delas visse o desenho novo. Os 210 pedaços mudam e as alocações passam, mas a auditoria das batalhas do *Nemesis 3* (`gofer_audit.verify_battles`, chefe 6) acusa 3 pixels diferentes do esperado. O motivo: `gofer_tiles.NativePictures` monta as imagens do *Nemesis 3* com o tile existente mais parecido de qualquer slot ocupado do CHR (cópia aproximada, com erro medido), e alguns desses tiles são pares dos inimigos do Salamander. Qualquer troca de desenho nesses slots muda imagens do *Nemesis 3*. Patch em `/home/claude/evidencia/arte-sal/inimigos_g2_deferred.patch`. Para os inimigos (e provavelmente os chefes e as imagens dos finais, que também alocam CHR antes do *Nemesis 3*) é preciso uma destas saídas: liberar CHR para o *Nemesis 3* não depender dos tiles do Salamander, ou o `NativePictures` registrar os slots que usa, para o redesenho poupar esses slots. As duas mexem na área do *Nemesis 3* e precisam de combinação com a frente dele.
+
+## Campos 2, 4, 5, 6 e 7
+
+- **2** (cadeias de bolhas e cachos laranja): o contorno vermelho nos cachos é a única melhora que não piora nada; as bolhas da CP0031 (azul, ciano e branco) já seguem o *Gradius II*, e os anéis verdes dos casulos ficam escuros com as paletas novas. Não levado.
+- **4** e **7** (bases verdes): a CP0031 já tem três tons por material (verde, verde-claro, branco), vários materiais na tela e frestas pretas entre os painéis, como a fortaleza do *Gradius II*. Um contorno escuro colorido custaria um dos três tons. A rampa verde-limão do rascunho foi reprovada.
+- **5** (caverna azul): as listras onduladas do MSX já são faixas sólidas na CP0031; o contorno escuro custaria o azul médio ou o verde dos casulos.
+- **6** (canos azuis): a CP0031 perdeu o branco dos reflexos; trocar o ciano pelo branco deixaria os canos no metal do *Gradius II* (branco, lilás, azul), mas tira o ciano que é a cara do campo no MSX. Fica para o dono decidir.
 
 ## O que falta
 
-- Campos 2 a 7: o rascunho de 22/12 de manhã (uma rampa por bloco) foi reprovado; cada um volta pelo mesmo regulamento, um por vez.
-- Inimigos (`latis_art.actor_tables`), chefes desenhados com arte do MSX (`latis_art.arenas`; os chefes 1, 2 e 7 já usam arte de NES do *Gradius II* e do *Life Force*) e as imagens dos finais (`latis_story`).
+- Aprovação do campo 3 pelo dono.
+- Inimigos, chefes 3, 4, 5, 6, 8, 9 e 10 e imagens dos finais: dependem de CHR (acima).
+- Campos 2, 4, 5, 6 e 7: ver a análise acima.
