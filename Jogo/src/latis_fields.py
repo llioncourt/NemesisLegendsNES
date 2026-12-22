@@ -130,7 +130,7 @@ def background(field):
     # Fields listed in latis_style.FIELDS are inked in the Gradius II standard
     # (one pattern per MSX character, palettes fitted to several materials);
     # the others keep the direct conversion of the MSX colours.
-    from hud import hud_source
+    from hud import panel_palette
     from latis_style import FIELDS, background_art
     x0=min(x for x,y in field.cells)//4*4
     y0=min(y for x,y in field.cells)//4*4
@@ -151,7 +151,7 @@ def background(field):
         colours[8*(y-y0):8*(y-y0)+8,8*(x-x0):8*(x-x0)+8]=np.frombuffer(pixels,np.uint8).reshape(8,8)
         cells.setdefault(pixels,[]).append((y-y0,x-x0))
     if field.stage in FIELDS:
-        grid, attrs, sheet, palette=background_art(colours,cells,FIELDS[field.stage],hud_source()[1])
+        grid, attrs, sheet, palette=background_art(colours,cells,FIELDS[field.stage],panel_palette())
     else:
         surface=Image.frombytes("P",(w*8,h*8),colours.tobytes())
         surface.putpalette([ch for color in PAL for ch in color]+[0]*(768-48))

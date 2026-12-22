@@ -379,7 +379,7 @@ def field_background(course, budget=None):
     """Same contract as assets.encode_background for an RC-764 Course. With a
     budget, the field needs at most that many patterns (blank included)."""
     from extract_nemesis3_msx import PAL
-    from hud import hud_source
+    from hud import panel_palette
     rgb = np.asarray(course.image.convert('RGB'))
     index = np.zeros(rgb.shape[:2], np.uint8)
     for i, c in enumerate(np.asarray(PAL, np.uint8)):
@@ -421,5 +421,5 @@ def field_background(course, budget=None):
         if value not in patterns:
             patterns[value] = len(patterns)
         grid[y, x] = patterns[value]
-    ink = bytes(v for pal in palettes for v in (BLACK, *pal)) + hud_source()[1]
+    ink = bytes(v for pal in palettes for v in (BLACK, *pal)) + panel_palette()
     return grid, assign.astype(np.uint8), b''.join(patterns).ljust(4096, b'\0'), ink

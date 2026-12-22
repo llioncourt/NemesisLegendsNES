@@ -1,7 +1,8 @@
 """Flight panel glyphs.
 
 The field panel is the Gradius II (Famicom) status bar: its whole 1 KiB CHR
-bank $1A becomes the fourth background page, tiles $C0-$FF, byte for byte.
+bank $1A becomes the fourth background page, tiles $C0-$FF, byte for byte
+but for the lives icon's colour 2 pixels (see PANEL_PALETTE).
 $C0-$C9 digits, $CA-$E3 A-Z, $E4 lives icon, $E5-$FD meter labels and frame
 cells, $FE-$FF the solid box that blinks on the selected slot.
 
@@ -15,6 +16,11 @@ G2_PANEL_BANK = 0x1a
 G2_PANEL_SHA256 = "552eeeac66182be2c82de9e83fe15b0e1e3d9477ee716aa8a7b09ab594ebb5f9"
 # Gradius II BG palette 0 during play (CGRAM $3F00): black, white, light blue, light blue.
 G2_PANEL_PALETTE = bytes.fromhex("0f202222")
+# Our BG palette 3. The panel draws with colours 1 and 3 only (g2_panel moves
+# the lives icon's colour 2 pixels to colour 3, the same light blue in
+# Gradius II), so it looks the same; colour 2 is free and holds the orange
+# dots of the star fields that share this palette (latis_style).
+PANEL_PALETTE = bytes.fromhex("0f202722")
 DIGIT0 = 0xc0
 ICON = 0xe4
 # Meter cells: six labels, a maxed slot (empty frame) and the lit box.
@@ -46,11 +52,22 @@ def g2_panel():
     page = rom[start:start + 1024]
     if sha256(page).hexdigest() != G2_PANEL_SHA256:
         raise ValueError("Gradius II panel bank changed")
-    return page
+    # Colour 2 to colour 3 (both light blue in Gradius II): only the lives
+    # icon uses colour 2.
+    out = bytearray(page)
+    for t in range(64):
+        lo, hi = out[16 * t:16 * t + 8], out[16 * t + 8:16 * t + 16]
+        two = bytes(h & ~l & 255 for l, h in zip(lo, hi))
+        if any(two) and 0xc0 + t != ICON:
+            raise ValueError(("Gradius II panel colour 2 outside the icon", hex(0xc0 + t)))
+        out[16 * t:16 * t + 8] = bytes(l | w for l, w in zip(lo, two))
+    return bytes(out)
 
 
 def panel_palette():
-    return G2_PANEL_PALETTE
+    if PANEL_PALETTE[1] != G2_PANEL_PALETTE[1] or PANEL_PALETTE[3] != G2_PANEL_PALETTE[3]:
+        raise ValueError("Panel palette differs from Gradius II")
+    return PANEL_PALETTE
 
 
 def panel_tables(db):

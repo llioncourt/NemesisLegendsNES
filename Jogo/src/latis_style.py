@@ -95,14 +95,15 @@ def vote(cells, picture):
 
 def star_pattern(content):
     """A star character (at most six ink pixels in a 3x3 box) keeps its dots on
-    the HUD palette: blue dots slot 1 (12), white and cyan slot 2 (30), yellow
-    and red slot 3 (27), as the Gradius II star field mixes white, blue and
-    orange dots. Returns None for any other character."""
+    the panel palette (hud.PANEL_PALETTE 0F 20 27 22): white and cyan slot 1
+    (20), yellow and red slot 2 (27), blue slot 3 (22), as the Gradius II star
+    field mixes white, blue and orange dots. Returns None for any other
+    character."""
     px = np.frombuffer(content, np.uint8).reshape(8, 8)
     ys, xs = np.nonzero(px > 1)
     if not 0 < len(ys) <= 6 or ys.max() - ys.min() > 2 or xs.max() - xs.min() > 2:
         return None
-    slot = {'blue': 1, 'white': 2, 'cyan': 2, 'green': 2, 'yellow': 3, 'red': 3, 'magenta': 3}
+    slot = {'blue': 3, 'white': 1, 'cyan': 1, 'green': 1, 'yellow': 2, 'red': 2, 'magenta': 2}
     out = np.zeros((8, 8), np.uint8)
     for y, x in zip(ys, xs):
         out[y, x] = slot[GROUP[int(px[y, x])]]
