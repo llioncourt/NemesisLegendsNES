@@ -324,7 +324,7 @@ lat_drift:
  lda lat_ay,x
  clc
  adc #8
- cmp #176
+ cmp lat_out_limit
  bcs lat_remove
  sta lat_ay,x
  rts
@@ -355,7 +355,7 @@ lat_fly_down:
  lda lat_ay,x
  clc
  adc #2
- cmp #176
+ cmp lat_out_limit
  bcs lat_remove
  sta lat_ay,x
  rts
@@ -623,7 +623,7 @@ lat_draw_actors:
  lda lat_ax,x
  sta obj_x
  lda lat_ay,x
- cmp #168
+ cmp lat_draw_limit
  bcs @next
  sta obj_y
  lda lat_kind,x

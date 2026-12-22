@@ -53,16 +53,18 @@ lat_oldpad=$65a4
 lat_group=$65a6
 lat_hitset=$65a7
 lat_panel_row=$6100              ; 28 tiles of panel row 6 (page B, columns 2-29)
-lat_window_rows=$6130            ; eight bytes from lat_window_table
+lat_window_rows=$6130            ; ten bytes from lat_window_table
 lat_ext_latch=$6131
 lat_panel_latch=$6132
 lat_ext_y=$6133
 lat_ext_lo=$6134
 lat_wait_ext=$6135
 lat_wait_panel=$6136
-lat_ext_tiles=$613a              ; two bytes
-lat_ext_count=$6139
+lat_ext_tiles=$613d              ; two bytes
+lat_ext_count=$613c
 lat_panel_lo=$6137               ; eighth byte of lat_window_table
+lat_draw_limit=$6138             ; actors from this y down are not drawn
+lat_out_limit=$6139              ; actors moving down are removed here
 LAT_WAIT_EXT=3
 LAT_WAIT_PANEL=19
 GOFER_WAIT_EXT=1
@@ -468,7 +470,7 @@ lat_window:
  inx
  inx
  iny
- cpy #8
+ cpy #10
  bne @value
  rts
 lat_window_table:
@@ -480,6 +482,12 @@ lat_window_table:
  db LAT_WAIT_EXT,LAT_WAIT_EXT,GOFER_WAIT_EXT
  db LAT_WAIT_PANEL,LAT_WAIT_PANEL,GOFER_WAIT_PANEL
  db $a0,$a0,$80
+ ; Enemies leave at the bottom of the window. The MSX window ends at 168
+ ; (drawn above 168, removed at 176); in vertical Salamander fields the
+ ; window shows the map down to line 207, so they go on to the screen edge
+ ; (owner's decision, 22/12/2026).
+ db 168,208,168
+ db 176,216,176
 
 ; Lives icon and two digits, as in Gradius II. X is kept.
 lat_panel_lives:
