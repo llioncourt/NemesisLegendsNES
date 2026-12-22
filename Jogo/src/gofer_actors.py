@@ -67,26 +67,42 @@ def monochrome(bits,index):
     return b''.join((part if index&1 else zero)+(part if index&2 else zero) for part in (bits[:8],bits[8:]))
 
 
+def styled_pose(pose,sprite,inks):
+    """8x16 pieces (y, 32-byte pair, palette, x) of a pose drawn by gofer_style."""
+    from gofer_style import msx_pose,sprite_tones,sprite_palette,sprite_slots
+    from assets import packed_tile
+    pic,x0,y0=msx_pose(pose,sprite)
+    group=sprite_palette(pic,inks)
+    slots=sprite_slots(sprite_tones(pic),inks[group])
+    h,w=slots.shape
+    grid=np.zeros(((h+15)//16*16,(w+7)//8*8),np.uint8);grid[:h,:w]=slots
+    out=[]
+    for ty in range(0,grid.shape[0],16):
+        for tx in range(0,grid.shape[1],8):
+            tile=grid[ty:ty+16,tx:tx+8]
+            if tile.any():
+                out.append((y0+ty,packed_tile(tile[:8])+packed_tile(tile[8:]),group,x0+tx))
+    return out
+
+
 def install_actors(atlas,storage,db,palette,registers):
     src=source();colors=np.asarray(PAL,int)
     choices=RGB[np.frombuffer(palette,np.uint8)].astype(int);dist=(((colors[:,None,:]-choices[None,:,:])**2)*[3,5,2]).sum(axis=2)
     dist[:,::4]=1<<28
     ink=dist.argmin(axis=1)
+    inks=[tuple(palette[4*i+1:4*i+4]) for i in range(4)]
     sheets=[];heads=[]
     for stage in range(1,12):
         sprite=src.sprites(stage);kinds=actor_frames(stage);frames={};need=set()
         for kind,poses in kinds.items():
             frames[kind]=[]
             for pose in poses:
+                # Gradius II restyle (gofer_style): the MSX layers merge into
+                # one sprite of three tones in one of the chapter's palettes.
                 pieces=[]
-                for x,y,p,colour in pose:
-                    slot=int(ink[colour&15]);raw=sprite[8*p:8*p+32]
-                    for half in range(2):
-                        bits=raw[half*16:half*16+16]
-                        if not any(bits):continue
-                        pair=monochrome(bits,slot&3)
-                        key,flip=min((orientation(pair,v),v) for v in (0,64,128,192))
-                        pieces.append((y,key,slot//4|flip,x+half*8));need.add(key)
+                for y,pair,group,x in styled_pose(pose,sprite,inks):
+                    key,flip=min((orientation(pair,v),v) for v in (0,64,128,192))
+                    pieces.append((y,key,group|flip,x));need.add(key)
                 frames[kind].append(pieces)
         # The Life Force player, Gradius II turret and its shot keep their
         # original register numbers. The fourth OBJ window varies by field.

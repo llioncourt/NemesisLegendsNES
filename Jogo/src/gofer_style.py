@@ -456,3 +456,96 @@ def field_background(course, budget=None):
     ink = bytes(v for pal in palettes for v in (BLACK, *pal)) + hud_source()[1]
     return grid, assign.astype(np.uint8), b''.join(patterns).ljust(4096, b'\0'), ink
 
+
+# --------------------------------------------------------------------------
+# Sprites: the MSX enemy layers (one colour each) become one Gradius II
+# sprite of three tones in one of the chapter's sprite palettes, which are
+# the Gradius II ones (20/22/02, 20/27/16, 20/12/26, 38/18/08).
+
+def msx_pose(layers, sprgen):
+    """MSX colour picture of a pose: layers [(x, y, pattern, colour)], the
+    first on top. Returns (picture, x0, y0)."""
+    x0 = min(x for x, _, _, _ in layers)
+    y0 = min(y for _, y, _, _ in layers)
+    w = max(x for x, _, _, _ in layers) - x0 + 16
+    h = max(y for _, y, _, _ in layers) - y0 + 16
+    pic = np.zeros((h, w), np.uint8)
+    for x, y, p, colour in reversed(layers):
+        raw = sprgen[8 * p:8 * p + 32]
+        bits = np.unpackbits(np.frombuffer(bytes(raw), np.uint8)).reshape(2, 16, 8)
+        mask = np.concatenate((bits[0], bits[1]), axis=1).astype(bool)
+        if colour & 15:
+            pic[y - y0:y - y0 + 16, x - x0:x - x0 + 16][mask] = colour & 15
+    return pic, x0, y0
+
+
+def sprite_tones(pic, light=0.23):
+    """Gradius II tones of a sprite: 3 dark coloured rim and MSX holes, 1 light
+    for the brighter colour layers and the centre of the mass, 2 mid."""
+    solid = pic > 0
+    h, w = pic.shape
+    # small enclosed holes are drawn detail: they become dark
+    outside = ~solid
+    reach = np.zeros_like(outside)
+    reach[0, :] |= outside[0, :]; reach[-1, :] |= outside[-1, :]
+    reach[:, 0] |= outside[:, 0]; reach[:, -1] |= outside[:, -1]
+    while True:
+        grown = reach | (outside & (_shift(reach, -1, 0, False) | _shift(reach, 1, 0, False)
+                                    | _shift(reach, 0, -1, False) | _shift(reach, 0, 1, False)))
+        if (grown == reach).all():
+            break
+        reach = grown
+    holes = outside & ~reach
+    tone = np.where(solid, 2, 0).astype(np.uint8)
+    cols = [c for c in np.unique(pic[solid]).tolist()]
+    if len(cols) > 1:
+        base = max(cols, key=lambda c: int((pic == c).sum()))
+        for c in cols:
+            if c == base:
+                continue
+            if TMS_LUMA[c] > TMS_LUMA[base] + 25:
+                tone[pic == c] = 1
+            elif TMS_LUMA[c] < TMS_LUMA[base] - 25:
+                tone[pic == c] = 3
+    body = solid | holes
+    tone[holes] = 3
+    sky = ~body
+    pu, pd, pl, pr = (_shift(sky, -1, 0, True), _shift(sky, 1, 0, True),
+                      _shift(sky, 0, -1, True), _shift(sky, 0, 1, True))
+    edge = solid & (pu | pd | pl | pr)
+    thin = solid & ((pu & pd) | (pl & pr))
+    tone[edge & ~thin] = 3
+    # light: the most central mid pixels, lit from the upper left
+    if light:
+        depth = _depth(body, 16).astype(np.float64)
+        ys, xs = np.nonzero(solid)
+        cy, cx = ys.mean() - 0.15 * h, xs.mean() - 0.15 * w
+        yy, xx = np.indices(pic.shape)
+        score = depth - 0.15 * np.hypot(yy - cy, xx - cx)
+        cand = (tone == 2) & ~edge
+        need = int(light * solid.sum()) - int((tone == 1).sum())
+        if need > 0 and cand.any():
+            cut = np.sort(score[cand])[::-1][min(need, int(cand.sum())) - 1]
+            tone[cand & (score >= cut)] = 1
+    return tone
+
+
+def sprite_palette(pic, palettes):
+    """Index of the sprite palette for a pose: the Gradius II class rule (blue,
+    cyan, white, grey and green to the blue ramp, red and yellow to the red
+    one, magenta to the two-hue one), by the hue of the main MSX colour."""
+    solid = pic > 0
+    main = int(np.bincount(pic[solid], minlength=16)[1:].argmax()) + 1
+    fam = FAMILY.get(main, 'grey')
+    want = {'blue': 0x22, 'cyan': 0x22, 'white': 0x22, 'grey': 0x22, 'green': 0x22,
+            'red': 0x27, 'yellow': 0x27, 'magenta': 0x12}[fam]
+    return min(range(len(palettes)), key=lambda i: min(_D[want, v] for v in palettes[i]))
+
+
+def sprite_slots(tone, palette):
+    """Palette slot (1-3) of each tone: light, mid and dark by lightness."""
+    order = sorted((1, 2, 3), key=lambda s: -LAB[palette[s - 1], 0])
+    out = np.zeros(tone.shape, np.uint8)
+    for t, s in zip((1, 2, 3), order):
+        out[tone == t] = s
+    return out
