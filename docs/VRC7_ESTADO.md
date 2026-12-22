@@ -10,7 +10,8 @@ Desde 16/12/2026 o projeto segue a ROM VRC7 do Codex (mapper 85, EverDrive N8 or
 | CP0027 | `e52ec50` | `23b10a58…` | Salamander e Nemesis 3 em Chapters e no Stage Select, lançamento imediato |
 | CP0028 | `f730dae` | `6fb5cc53…` | `lat_film_get` passa a devolver N e Z do byte lido. Todas as imagens de filme do Salamander e do Nemesis 3 travavam o jogo escrevendo na PPU sem parar |
 | CP0029 | `7e8b9ea` | `6fb5cc53…` (mesma ROM) | Correção do vendor versionada, teste rápido no ares_sf e este documento |
-| CP0030 | (este commit) | `41cd23a8…` | Silicon Forge também dentro do Salamander e do Nemesis 3, pelo Konami Code |
+| CP0030 | `2cd5e65` | `41cd23a8…` | Silicon Forge também dentro do Salamander e do Nemesis 3, pelo Konami Code |
+| CP0031 | (este commit) | `ff2afe19…` | Trocas de CHR por faixa dentro do apagamento horizontal: somem as linhas pontilhadas nos campos do Nemesis 3 e nos filmes do Salamander e do Nemesis 3 |
 
 ## Como compilar fora do Windows
 
@@ -42,6 +43,26 @@ Python 3.13 com numpy 2.2.6, Pillow 11.3.0, py65 1.2.0 e z80dis 1.0.6 gera a mes
 
 O ares_sf deve ser compilado com `CORES="fc;md"`: a versão de 19/12 chama `ares_sf_md_reset` e não linka só com o núcleo do Famicom.
 
+## Linhas pontilhadas nos campos e nos filmes (CP0031)
+
+Causa: a interrupção de cada faixa trocava as quatro páginas de CHR do fundo ($A000, $A010, $B000, $B010) já dentro da primeira linha da faixa. Essa linha saía em parte com as páginas da faixa anterior, e o lixo formava as linhas pontilhadas que atravessavam a tela. No Nemesis 3 havia ainda um segundo atraso: `gofer_wr_vblank` enviava o texto do painel antes de ligar o contador, então quando havia texto pendente todas as faixas atrasavam.
+
+Correção:
+
+- O contador liga sempre no mesmo instante do vblank. O texto do painel vai depois.
+- Cada interrupção de faixa vem duas linhas antes da faixa. A rotina espera um tempo fixo e faz as quatro escritas de CHR em pares `lda`/`ldy` seguidos de `sta`/`sty`, dentro do apagamento horizontal anterior à faixa. Isso vale para os campos (`gofer_wr_raster`) e para os filmes (`lat_film_raster`, com os atrasos de `latis_story.film_cues`).
+- O rodapé do painel mantém a linha de antes: o latch da décima faixa passa a 238.
+- No Nemesis 3, `gofer_wr_vblank` grava, uma vez por quadro, a página do baralho da faixa (campo ou arena) nas quatro leituras da rotina, que roda da WRAM. Assim há uma cópia só das escritas, e o código cabe no banco 35, que termina em $DFDC, 4 bytes antes do rabo de dados.
+
+Prova, com o log de E/S do ares_sf (`ARES_FC_IOLOG`), contando só as escritas que mudam a página:
+
+| Onde | CP0030 | CP0031 |
+|---|---|---|
+| Campo 3 do Nemesis 3, quadros 400 a 1200 | 11,0% no apagamento (pontos 249 a 324), 64,2% no meio da linha | 96,2% no apagamento, 3,4% nos dois tiles da borda direita, 0,3% nos dois primeiros tiles da linha seguinte |
+| Abertura do Nemesis 3, 2400 quadros | 5,0% no apagamento, 90,5% no meio da linha | 58,9% no apagamento, 28,1% nos dois primeiros tiles da linha seguinte, 12,9% no meio da linha |
+
+Nas capturas dos mesmos quadros, as linhas pontilhadas somem no campo e na abertura. O que fica no campo 3 é arte do MSX: os trilhos azuis existem no original. Nos filmes ainda sobram escritas fora do apagamento; nas 24 imagens da abertura conferidas elas caem em linhas pretas, mas o acerto fino do tempo dos filmes continua pendente. O teste rápido passou nas 7 salas do Salamander e nas 11 do Nemesis 3. As capturas ficam fora do git porque mostram arte dos cartuchos.
+
 ## Silicon Forge no Salamander e no Nemesis 3 (CP0030)
 
 `lat_forge_keys` (banco 36) confere o Konami Code no laço `lat_frame`. `late_forge_open` (banco 3, compartilhado) guarda a sala em `forge_late_room` ($07FA), refaz o mapa do kernel de voo como `start.asm` ($E000 = $C0, $8010 = 4), carrega a sala 0 sem mostrá-la e abre a COMMAND MENU. `forge_resume`, `forge_back` e `forge_retry` voltam para a sala guardada pelo `forge_launch_room`, sem zerar o inventário. STAGE SELECT, CHAPTERS e TITLE apagam `forge_late_room`. O PRG está no limite: com o rabo do banco 42 em $D8A0, sobram poucos bytes em todo o cartucho.
@@ -67,5 +88,7 @@ Ordem de trabalho:
 ## O que falta, em ordem
 
 1. **Formações do primeiro Nemesis.** O LEIA-ME do Codex registra que faltam formações inimigas e encontros intermediários. É preciso comparar a tabela de ondas do MSX, fase a fase, com o que o cartucho já monta.
-2. **Linhas pontilhadas na abertura do Nemesis 3.** Linhas horizontais atravessam a tela fora das imagens. A imagem estática renderizada da ROM não tem essas linhas, então a suspeita é a troca de CHR por faixa (`lat_film_shutter` e as interrupções).
-3. **Teste no N8 físico:** taxa de quadros, áudio do VRC7 e save. Só o dono pode fazer.
+2. **Espaço no cartucho.** Pré-requisito do painel único e do redesenho: o PRG não tem mais nenhum fragmento livre de 16 bytes (tirar o rabo de 32 bytes do banco 35 já esgota o armazenamento).
+3. **Painel, placar e altura de campo únicos**, incluindo a faixa preta embaixo do campo do Salamander.
+4. **Redesenho no padrão Gradius II.** Em 22/12 as frentes em paralelo pararam no limite semanal de uso antes de entregar. Ficaram rascunhos não verificados nas branches `vrc7/arte-n1n2` (`g2_terrain.py`, restilo de terreno do Nemesis e do Nemesis 2) e `vrc7/arte-sal` (`latis_style.py`, tinta Gradius II dos campos do Salamander, com o voto de um padrão por caractere do MSX para não gastar tiles).
+5. **Teste no N8 físico:** taxa de quadros, áudio do VRC7 e save. Só o dono pode fazer. Na CP0031 a espera fixa de cada faixa custa uns 410 ciclos por quadro no Nemesis 3; vale observar se alguma cena carregada passou a perder quadro.

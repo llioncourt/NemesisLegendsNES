@@ -770,16 +770,27 @@ gofer_wr_note:
  jmp gofer_wr_restore
 
 gofer_wr_vblank:
- jsr gofer_hud_upload
+ ; The counter starts first, at a fixed time. A HUD upload used to delay
+ ; the start, and every band with it.
  lda #0
  sta $f000
  sta gofer_irq_step
- lda #219
+ lda #221                      ; two lines ahead of each band
  sta $e010
  lda #3
  sta $f000
  lda #240
  sta $e010
+ lda #>gofer_field_deck        ; the band loads read the arena's deck
+ ldx lat_arena_reg
+ beq @deck
+ lda #>gofer_guard_deck
+@deck:
+ sta gofer_wr_deck0+2
+ sta gofer_wr_deck1+2
+ sta gofer_wr_deck2+2
+ sta gofer_wr_deck3+2
+ jsr gofer_hud_upload
  lda #$82
  ldx lat_boss_id
  cpx #16
@@ -791,39 +802,46 @@ gofer_wr_raster:
  sta $f010
  ldx gofer_irq_step
  cpx #10
- bcs @hud
- lda lat_arena_reg
- beq @field
+ bcs gofer_wr_hud
+ ; The band interrupt comes two lines early. After this wait the four
+ ; CHR writes span 16 cycles inside the horizontal blank before the band.
+ ; Writing them on the band's first line drew it with the previous
+ ; band's pages: the dotted lines across the field.
+ tya
+ pha
+ ldy #8                        ; 43 cycles with the NOP
+@wait:
+ dey
+ bne @wait
+ nop
  txa
  asl a
  asl a
  tax
- lda gofer_guard_deck+4,x
+gofer_wr_deck0:
+ lda gofer_field_deck+4,x      ; high bytes set by gofer_wr_vblank
+gofer_wr_deck1:
+ ldy gofer_field_deck+5,x
  sta $a000
- lda gofer_guard_deck+5,x
- sta $a010
- lda gofer_guard_deck+6,x
- sta $b000
- lda gofer_guard_deck+7,x
- jmp @last
-@field:
- txa
- asl a
- asl a
- tax
- lda gofer_field_deck+4,x
- sta $a000
- lda gofer_field_deck+5,x
- sta $a010
+ sty $a010
+gofer_wr_deck2:
  lda gofer_field_deck+6,x
+gofer_wr_deck3:
+ ldy gofer_field_deck+7,x
  sta $b000
- lda gofer_field_deck+7,x
-@last:
- sta $b010
+ sty $b010
+ ldx gofer_irq_step
+ cpx #8
+ bne @step
+ lda #238                        ; the footer keeps its line: 18 after band 10
+ sta $e010
+@step:
+ pla
+ tay
  inc gofer_irq_step
  clc
  rts
-@hud:
+gofer_wr_hud:
  rts                             ; CPX sets carry before reaching the footer
 gofer_wr_text_nmi:
  lda #0

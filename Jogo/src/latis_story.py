@@ -245,7 +245,10 @@ def film_cues(names,storage,db):
         elif lines!=8:
             points.setdefault(16,[255,None])[1]=0x16
         events=sorted(points)
-        delays=[256-(events[0]+21)]+[256-(b-a) for a,b in zip(events,events[1:])]+[0,0]
+        # lat_film_vblank enables the counter early on line 242. Raising
+        # each interrupt one line ahead of its event leaves the handler's
+        # latency to bring the CHR writes into that line's horizontal blank.
+        delays=[256-(events[0]+19)]+[256-(b-a) for a,b in zip(events,events[1:])]+[0,0]
         if any(n<0 or n>255 for n in delays):raise ValueError('VRC7 film latch')
         payload=bytearray([len(events),*delays[:2]])
         mask=0x1e

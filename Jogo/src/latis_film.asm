@@ -62,6 +62,12 @@ lat_film_clock:
  jmp lat_poll_pad
 
 lat_film_vblank:
+ ; The first band's pages go in before the IRQ enable. That fixed delay
+ ; puts the enable on line 242, so each band interrupt lands two lines
+ ; ahead of its band and the raster writes fall in the horizontal blank
+ ; before it (latis_story.film_cues).
+ ldx #0
+ jsr lat_film_chr
  lda #0
  sta $f000
  sta lat_irq_index
@@ -81,8 +87,6 @@ lat_film_vblank:
  lda #2
  sta $4014
 @picture:
- ldx #0
- jsr lat_film_chr
  lda #0
  sta $2005
  sta $2005
@@ -94,16 +98,21 @@ lat_film_vblank:
 
 lat_film_raster:
  sta $f010
+ tya
+ pha
  ldx lat_irq_index
- lda lat_irq_mask,x
- sta $2001
  lda lat_irq_reload,x
  sta $e010
  lda lat_irq_deck,x
- bmi @count
+ bmi @mask
  tax
  jsr lat_film_chr
-@count:
+ ldx lat_irq_index
+@mask:
+ lda lat_irq_mask,x
+ sta $2001
+ pla
+ tay
  inc lat_irq_index
  lda lat_irq_index
  cmp lat_irq_total
@@ -112,15 +121,19 @@ lat_film_raster:
  sta $f000
 @next:
  rts
+; Four CHR writes within 16 cycles (Y is lost), so a band switch fits in
+; the horizontal blank before the band's first line. Writes on that line
+; drew it with the previous band's pages: the dotted lines across the
+; pictures.
 lat_film_chr:
  lda lat_film_pages,x
+ ldy lat_film_pages+1,x
  sta $a000
- lda lat_film_pages+1,x
- sta $a010
+ sty $a010
  lda lat_film_pages+2,x
+ ldy lat_film_pages+3,x
  sta $b000
- lda lat_film_pages+3,x
- sta $b010
+ sty $b010
  rts
 
 lat_film_get:
