@@ -212,7 +212,7 @@ def verify_seventh(n8,L,end):
     equal(read(3,'gun_shot_y',2),bytes(orig(a)[0]+40 for a in (0x8777,0x877e)),'muzzle heights')
     spread=struct.unpack('<16H',orig(u16(0x876e),32))
     for i,speed in enumerate([*spread,*[(-n)&65535 for n in spread]]):
-        equal(ptr(3,'gun_vel',i),speed,('cannon spread',i))
+        equal(ptr(bank,'gun_vel',i),speed,('cannon spread',i))
     cell=u16(0x87d0)-0xed00
     row,col=divmod(cell,32)
     wx=stop-31+col

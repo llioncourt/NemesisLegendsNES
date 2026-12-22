@@ -271,7 +271,7 @@ def verify_fourth(rom,labels,end_bank,report,output):
         if upside_down!={(x,-1-y) for x,y in ground} or hit!=upside_down:
             raise ValueError(('Reflected walker art and hitbox',i))
     routes=check_routes(tables,constants['S4_SHIP_X'],constants['S4_SHIP_Y'],
-                        constants['S4_DURATION'],constants['S4_GAP'],constants['S4_SLOTS'],value(3,'min_ship_y',3))
+                        constants['S4_DURATION'],constants['S4_GAP'],constants['S4_SLOTS'],value(end_bank+6,'min_ship_y',3))
     make_atlas(output,Image.fromarray(rgb),figures,[(value(3,'lava_stage4_col')+256,'Erupção'),
                (constants['S4_NODES'],'Canhões'),(constants['S4_STOP'],'Formação'),(constants['S4_BOSS'],'Big Core')])
     return {'source':'finished N8 PRG/CHR and original cartridges','world_columns':width,'map_and_collision_cells':width*22,
