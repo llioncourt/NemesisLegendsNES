@@ -9,10 +9,18 @@ run is cached in REFDIR, so a later ROM only needs its own run.
   python tools/ares_same.py REF.nes REFDIR NEW.nes NEWDIR            all 46 rooms
   python tools/ares_same.py REF.nes REFDIR NEW.nes NEWDIR 0:0 2:4    chosen rooms
   python tools/ares_same.py REF.nes REFDIR - - [rooms]               reference only
+  python tools/ares_same.py --ticks REF.nes REFDIR NEW.nes NEWDIR [rooms]
 
 NEWDIR/cCsSS.same.json: frames compared, first frame whose picture differs,
 first frame whose audio differs, whether the VRC7 write sequence (values in
 order, ignoring the beam position) is the same, and the new ROM's smoke report.
+
+--ticks: the same menus, then 2400 flight frames whose pad state follows the
+game's own updates (a frame with sprite DMA $4014 is a published update; the
+smoke pattern is indexed by updates instead of video frames). A frame that
+one ROM loses (no DMA) then shifts time but not content: the comparison is
+over the pictures of published updates, and each ROM's lost frames are
+counted. NEWDIR/cCsSS.ticks.json holds the result.
 """
 import builtins, hashlib, json, sys
 from pathlib import Path
@@ -59,7 +67,86 @@ def record(rom, out, chapter, stage):
     return report, frames
 
 
+def record_ticks(rom, out, chapter, stage, frames=2400):
+    """Menus as in ares_smoke, then flight input indexed by published updates (sprite DMA)."""
+    U, D, L, R, A, B, ST = ares_smoke.U, ares_smoke.D, ares_smoke.L, ares_smoke.R, ares_smoke.A, ares_smoke.B, ares_smoke.ST
+    tag = f'c{chapter}s{stage:02d}'
+    iolog = Path(out) / (tag + '.ticks.io')
+    published, lost, count = [], [], [0]
+    with ares_smoke.Bot(str(rom), system='Famicom', env={'ARES_FC_IOLOG': str(iolog)}) as bot:
+        log = None
+        def step(mask):
+            nonlocal log
+            px, _ = bot.frame(mask, 0)
+            count[0] += 1
+            if log is None and iolog.exists():
+                log = open(iolog)
+            dma = False
+            if log is not None:
+                for line in log.readlines():
+                    p = line.split()
+                    dma |= len(p) == 6 and p[3] == '4014'
+            return px, dma
+        def run(n, mask=0):
+            for _ in range(n):
+                step(mask)
+        def tap(mask, hold=4, gap=8):
+            run(hold, mask); run(gap, 0)
+        run(240)
+        tap(ST, 6, 90); run(200)
+        for m in (U, U, D, D, L, R, L, R, B, A):
+            tap(m, 4, 4)
+        run(30)
+        tap(D); tap(D); tap(A, 4, 10); tap(D); tap(D); tap(A, 4, 30)
+        for _ in range(chapter):
+            tap(R, 4, 10)
+        tap(D)
+        for _ in range(stage):
+            tap(R, 4, 6)
+        tap(D); tap(A, 4, 0)
+        k = 0
+        for f in range(frames):
+            phase = (k // 90) % 4
+            px, dma = step((B if k & 2 else 0) | (U if phase == 1 else D if phase == 3 else 0))
+            if dma:
+                published.append(hashlib.md5(px.tobytes()).hexdigest()[:16])
+                k += 1
+            else:
+                lost.append(f)
+        if log is not None:
+            log.close()
+    iolog.unlink(missing_ok=True)
+    return published, lost
+
+
+def main_ticks(args):
+    ref, refdir, new, newdir = args[:4]
+    refdir, newdir = Path(refdir), Path(newdir)
+    refdir.mkdir(parents=True, exist_ok=True); newdir.mkdir(parents=True, exist_ok=True)
+    picks = [tuple(map(int, a.split(':'))) for a in args[4:]] or ares_smoke.ROOMS
+    sha = {p: hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in (ref, new)}
+    for chapter, stage in picks:
+        tag = f'c{chapter}s{stage:02d}'
+        cache = refdir / (tag + '.ticks.json')
+        cached = json.loads(cache.read_text()) if cache.exists() else None
+        if not cached or cached['sha256'] != sha[ref]:
+            published, lost = record_ticks(ref, refdir, chapter, stage)
+            cached = dict(sha256=sha[ref], published=published, lost=lost)
+            cache.write_text(json.dumps(cached))
+        published, lost = record_ticks(new, newdir, chapter, stage)
+        old = cached['published']
+        n = min(len(old), len(published))
+        first = next((i for i in range(n) if old[i] != published[i]), None)
+        result = dict(tag=tag, reference=sha[ref], rom=sha[new], updates_compared=n, first_update_difference=first,
+                      updates_different=[i for i in range(n) if old[i] != published[i]][:200],
+                      lost_reference=len(cached['lost']), lost_new=len(lost))
+        (newdir / (tag + '.ticks.json')).write_text(json.dumps(result))
+        print(json.dumps({k: result[k] for k in ('tag', 'updates_compared', 'first_update_difference', 'lost_reference', 'lost_new')}), flush=True)
+
+
 def main():
+    if sys.argv[1] == '--ticks':
+        return main_ticks(sys.argv[2:])
     ref, refdir, new, newdir = sys.argv[1:5]
     refdir = Path(refdir)
     refdir.mkdir(parents=True, exist_ok=True)
