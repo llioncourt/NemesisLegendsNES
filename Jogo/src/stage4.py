@@ -130,9 +130,10 @@ def descriptors(prefix,poses,db):
 
 def compile_stage4(room,palette,raw,row,ink,db):
     constants,tables = stage_source(raw)
-    art = source_art(raw,row)
     field_palette = bytearray(palette)
     field_palette[14] = ink
+    from g2_sprites import restyle_art
+    art = restyle_art(source_art(raw,row),palette=field_palette)
     poses = pack_field_sprites(room,field_palette,[im for _,im in art])
     text = ''.join(f'{k} = {v}\n' for k,v in constants.items())
     text += ''.join(db(k,v) for k,v in tables.items())
