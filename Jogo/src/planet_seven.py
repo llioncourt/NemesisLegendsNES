@@ -116,6 +116,10 @@ def actor_art(room, palette, objects, keep, p):
     first=p.block(3,0xb83c,1)[0]
     assert first==0x58
     for i in range(4):add('HATCH_SHIP'+str(i),spr(0x10,first+i*4))
+    from g2_sprites import restyle_art
+    tags = {i: t for t, i in groups.items()}
+    images = [im for _, im in restyle_art([(f'MSX/07/{tags[i]}', im) for i, im in enumerate(images)],
+                                         palette=bytes(palette), flips=True)]
     sheet, poses = pack_actors(room,palette,objects,keep,images,background_pairs=range(1,95))
     data = { 'p7_width':[im.width for im in images], 'p7_height':[im.height for im in images],
              'p7_orbit_pose':[groups['ORBIT_%02X'%v] for v in p.block(2,0x9beb,6)]}

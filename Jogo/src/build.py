@@ -382,7 +382,7 @@ def main():
     from planet_one import drawings,Planet
     from stage5 import pack_actors
     _,native_poses=pack_actors(second,turret_palette,planet_objects,set(range(96)),
-                              [im for _,im in drawings(Planet())],allow_background=False)
+                              [im for _,im in drawings(Planet(),turret_palette)],allow_background=False)
     keep={t//2 for j,pose in enumerate(native_poses) if j<3 or 20<=j<24 for _,t,_,_ in pose}
     cr_data,cr_proof,cr_obj=compile_crystals(rooms[23:27],planet_objects,planet_protected|keep,turret_palette,db)
     guards={t//2 for pose in native_poses[:18] for _,t,_,_ in pose}

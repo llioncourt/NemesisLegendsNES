@@ -143,6 +143,9 @@ def compile_crystals(worlds,objects,protected,palette,db):
     shot=verified_picture(item,compose([[-8,rec[1],rec[2],-4]],tiles_nes(chr_),pal[16:],RGB))
     canvas=Image.new('RGBA',(16,16));canvas.paste(shot,((16-shot.width)//2,(16-shot.height)//2))
     pictures.append(canvas)
+    from g2_sprites import restyle_art
+    keys=[f'MSX/06/{k:02x}/{pat:02x}' for k,pat in ids]+['nes-gradius2/fase-1-ficha-8a']
+    pictures=[im for _,im in restyle_art(list(zip(keys,pictures)),palette=bytes(palette),flips=True)]
     sheet,poses=pack_actors(room,palette,objects,protected,pictures,background_pairs=[*range(96,112),*range(117,128)])
     room['cr_fourth']=room['chr'][3072:];room['chr']=room['chr'][:3072]+bytes(1024)
     masks_=[np.packbits(np.asarray(im)[:,:,3]>0,axis=1,bitorder='little').T.tobytes() for im in pictures]

@@ -103,6 +103,8 @@ def compile_ruins(main,cave,objects,palette,db):
     for rec in (0x16,0x18,0x17):
         meta,img=formation(6,rec,0x22,1)
         frames.setdefault('track',[]).append(len(art));art.append((meta['id'],img))
+    from g2_sprites import restyle_art
+    art=restyle_art(art,palette=bytes(palette),flips=True)
     sheet,poses=pack_actors(main,palette,objects,set(range(128)),[im for _,im in art])
     assert sheet==objects
     cave['chr']=main['chr']

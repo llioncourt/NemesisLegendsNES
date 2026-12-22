@@ -45,6 +45,8 @@ def compile_homeworld(room, objects, protected, palette, db):
         pat=cart.block(0,0x4f45+kind*7+4,1)[0]
         for ink in inks:
             poses.append(tms_pose([(0,0,sprite16(sprites,pat),ink)],drawers.PALETA))
+    from g2_sprites import restyle_art
+    poses=[im for _,im in restyle_art([(f'MSX/00/{i:02x}',im) for i,im in enumerate(poses)],palette=bytes(palette),flips=True)]
     sheet, shapes=pack_actors(room,palette,objects,protected,poses,allow_background=True)
     # The same physical pages hold the shutter/core replacements and the
     # background-table half of the native 8x16 ship and enemy records.

@@ -142,6 +142,8 @@ def wave_art(room,palette,sheet,protected,db):
     native(29,[p.block(0,0x4f45+7*29+4,1)[0]])
     spit=len(art)-1
     for kind in (3,5):art.append((f'MSX/02/special/{kind}',power_picture(p,kind)))
+    from g2_sprites import restyle_art
+    art=restyle_art(art,palette=bytes(palette),flips=True)
     sheet,poses=pack_actors(room,palette,sheet,protected,[im for _,im in art],allow_background=False)
     lookup={name:i for i,(name,_) in enumerate(art)}
     tables=dict(p2_sectors=p.block(14,p.word(14,0x99cb),16),p2_drift_y=p.block(1,0x70c6,8),

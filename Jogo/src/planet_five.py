@@ -92,6 +92,8 @@ def compile_fifth_planet(room,opening,protected,palette,db):
     # that sheet intact even where generators 4 and 5 overlap the opening wave.
     room['chr']=room['chr'][:3072]+room['field_fourth']
     extra=[*range(104,112),*range(117,128)]
+    from g2_sprites import restyle_art
+    pictures=[im for _,im in restyle_art([(f'MSX/05/{k:02x}/{pat:02x}/{c:02x}',im) for (k,pat,c),im in zip(ids,pictures)],palette=bytes(palette),flips=True)]
     sheet,poses=pack_actors(room,palette,opening,protected,pictures,background_pairs=extra)
     room['field_fourth']=room['chr'][3072:];room['chr']=room['chr'][:3072]+bytes(1024)
     tables['p5_sectors']=list(p.block(14,p.word(14,0x99c7+10),16))

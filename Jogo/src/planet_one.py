@@ -33,7 +33,9 @@ class Planet:
         return actors,hatches,rotors
 
 
-def drawings(p):
+def drawings(p,palette=None):
+    """Actors of the first planet; with the flight palette, the MSX ones are
+    redrawn in the Gradius II style (g2_sprites)."""
     _,D,_,V=sequel_readers()
     vr=V.sprites_de_la_fase(1)
     art=[]
@@ -51,6 +53,9 @@ def drawings(p):
     for pat in (0xf8,0xfc):msx(pat,p.block(0,0x4f45+7*2+5,1)[0])
     for pat in dict.fromkeys(p.block(2,0x9b98,7)):msx(pat,p.block(0,0x4f45+7*9+5,1)[0])
     for pat in (0xf0,0xf4,0xec):msx(pat,p.block(0,0x4f45+7*(7 if pat!=0xec else 0x34)+5,1)[0])
+    if palette is not None:
+        from g2_sprites import restyle_art
+        art=restyle_art(art,palette=bytes(palette),flips=True)
     return art
 
 
@@ -73,7 +78,7 @@ def compile_planet(room,palette,objects,protected,db):
                n2_carry=p.block(1,0x6f22,16),n2_seek_anim=[20+(code-0xa4)//4 for code in p.block(2,0x9b98,7)],
                n2_port_delay=p.block(11,0xb997,8),n2_zig_lo=p.block(3,0xa62c,16)[::2],
                n2_zig_hi=p.block(3,0xa62c,16)[1::2])
-    art=drawings(p)
+    art=drawings(p,palette)
     obj,poses=pack_actors(room,palette,objects,protected,[im for _,im in art],allow_background=False)
     masks=[]
     for _,im in art:

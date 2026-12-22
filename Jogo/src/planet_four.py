@@ -112,6 +112,9 @@ def compile_factory(room,objects,protected,palette,db):
     V.rachas(boss_sv,B.Ventana((7,8,9)),0xbf6d,0x1e80)
     cycle=p.block(11,0xa634,16)
     drones=[tms_pose([(0,0,sprite16(boss_sv,pattern),next(c for c in cycle if c&15))],D.PALETA) for pattern in range(0xd0,0xe4,4)]
+    from g2_sprites import restyle_art
+    drones=[im for _,im in restyle_art([(f'MSX/boss/38/{0xd0+4*i:02x}',im) for i,im in enumerate(drones)],palette=bytes(palette),flips=True)]
+    art=restyle_art(art,palette=bytes(palette),flips=True)
     sheet,drone_poses=pack_actors(room,palette,objects,protected,drones,allow_background=False)
     used=protected|{t//2 for pose in drone_poses for _,t,_,_ in pose}
     nopen=len(seq['open'])+len(seq['flash'])
