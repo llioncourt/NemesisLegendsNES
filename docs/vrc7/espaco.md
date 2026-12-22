@@ -15,7 +15,7 @@ Medido no build, campo `prg_space` de `Jogo/build/verificacao.json` (novo, ver a
 | Banco 36 (kernel do Salamander e do Nemesis 3) | 452 | 452 (trabalho do coordenador, CP0032) | 512 |
 | CHR, páginas de 1 KiB livres | 0 | 2 (29 e 65, CP0043) | 16 |
 
-Os dados livres ficam em três blocos grandes (bancos 32 e 33 inteiros, 5 760 bytes do banco 34 antes do código auxiliar do Nemesis 3) e no rabo do banco 31.
+Os dados livres ficam em três blocos grandes (bancos 32 e 33 inteiros, 5 760 bytes do banco 34 antes do código auxiliar do Nemesis 3) e no rabo do banco 31. O banco 33 depois virou banco de código (`LATIS_ARMS_BANK`, seção no fim).
 
 ## O que mudou
 
@@ -117,3 +117,23 @@ Na CP0043 o atlas termina com 2 células livres; as imagens aproximadas do Nemes
 As imagens aproximadas do Nemesis 3 dependem de todo o CHR; ficar iguais enquanto a arte muda exigiria páginas próprias, decisão do dono.
 
 Prova da CP0043 (páginas 29 e 65), além das salas 0:4 e 0:6: as 12 salas do Nemesis e as salas 0 e 1 do Nemesis 2 deram todos os quadros idênticos à base CP0041, imagem e áudio (a comparação das outras 32 salas foi interrompida para liberar a máquina).
+
+## Banco de código `LATIS_ARMS_BANK` (branch `vrc7/espaco-arms`, sobre a CP0044)
+
+Pedido do coordenador para as armas do Salamander do MSX: um banco inteiro de 8 KiB de código, mapeado em `$C000` pelo kernel tardio como o banco do placar.
+
+- O banco 33 (vaga 28 do `BankData`) é `LATIS_ARMS_BANK`. `BankData.add` e `BankData.fresh` pulam essa vaga: quando a próxima janela nova seria a dele, abrem a do banco 34. Os dados passam a ter 29 janelas (bancos 5 a 32 e 34), além dos rabos.
+- O código vai em `Jogo/src/latis_arms.asm`, montado em `$C000` na última seção de `flight.asm` (entre os rótulos `latis_arms` e `latis_arms_end`). O build tira esses bytes do fim da montagem e os grava no banco 33. O kernel tardio chama com `lda #LATIS_ARMS_BANK`, `sta $9000` e `jsr`.
+- Constante `LATIS_ARMS_BANK = 33` em `assets.inc`, gerada pelo `build.py` (`ARMS_PAGE`, `LATIS_ARMS_BANK`).
+- Limite: o build para com `LATIS_ARMS_BANK code outgrew its window` se `latis_arms_end` passar de `$E000`, e com `Data in LATIS_ARMS_BANK` se algum dado cair na vaga.
+- Relatório: `prg_space.latis_arms` em `verificacao.json` dá banco, janela, bytes usados e livres. As janelas de dados do relatório deixam de listar o banco 33.
+
+| Onde | CP0044 | `vrc7/espaco-arms` |
+|---|---|---|
+| Janelas de dados | 30 (bancos 5 a 34) | 29 (bancos 5 a 32 e 34) |
+| Dados livres (janelas e rabos) | 25 872 bytes | 17 680 bytes (banco 31 3 692, banco 32 8 192, banco 34 5 760 e 36 em sobras de 1 a 3 bytes de outras janelas e rabos) |
+| Banco 33 | janela de dados vazia | `LATIS_ARMS_BANK`, 8 192 bytes livres para código |
+
+Não foi preciso juntar dados: desde a música em tokens (CP0040) o armazenamento já não abria os bancos 32 e 33, que estavam inteiros em `$FF` na CP0044. Por isso a ROM saiu igual byte a byte à da CP0044 (sha256 `d7bf015181f5b5065181149fa9d399268c253b2118191a496b5c3add896cd69f`), e a imagem e o som são os mesmos em qualquer sala sem precisar rodar o emulador. Todas as auditorias do build passam, e o `verificacao.json` só muda em `prg_space`.
+
+Testes do limite, montando o `flight.asm` do build com outro `latis_arms.asm` e passando pela mesma conferência do `build.py`: com 19 bytes de código, eles caem em `$C000` do banco 33 e o resto da montagem fica igual; com 8 192 bytes passa; com 8 193 o build para. O `BankData`, enchido ao acaso até esgotar (5 sementes), nunca devolve o banco 33.
