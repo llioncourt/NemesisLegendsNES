@@ -131,15 +131,25 @@ O MSX calcula a dificuldade `d` no começo de cada fase (fase menos um, mais qua
 
 ## O que falta e o que cada item pede
 
-O PRG está cheio e o CHR também. Nas salas 0 a 3 e 8 a 11 não sobra nenhum par de tiles livre nas janelas de padrões mapeadas (fundo nas páginas da sala e sprites nas páginas comuns 32 a 35), medido na ROM do CP0031. Por isso os itens que pedem desenho novo nessas salas dependem de CHR:
+O PRG está cheio e o CHR também. Nas salas 0, 1, 3 e 8 a 11 não sobra nenhum par de tiles livre nas janelas de padrões mapeadas (fundo nas páginas da sala e sprites nas páginas comuns 32 a 35), medido na ROM do CP0031; a sala 2 tem 2 pares livres no fundo. Por isso os itens que pedem desenho novo nessas salas dependem de CHR. `tools/n1_chr_necessidade.py` desenha cada objeto a partir dos cartuchos originais, como as fases que já têm o mesmo objeto o desenham (canhão: torreta do *Gradius II* das fases 5, 7 e 8; escotilha, lançador e prêmio: caracteres do MSX da própria fase, como as fases 4 e 7), corta em pares de tiles 8x16 e tira os repetidos, contando os quatro espelhamentos do OAM:
 
-| Item | Fases | Código | CHR |
+| Sala (fase) | Item | Objetos no MSX | Pares 8x16 novos |
 |---|---|---|---|
-| Par do tipo 3 e fila do tipo 4 | 1 | entram pelo motor comum `s4_sector_tick`; falta o desenho de 8 poses na sala 0 | 16 pares de tiles (512 bytes) numa janela de sprites da sala 0 |
-| Canhões | 1, 2, 3, 4 e 9 a 12 (152 canhões) | uma tabela de eventos por sala, como `s7_script`, e a lógica de torreta que já existe para as fases 5, 7 e 8 | as poses de canhão (10 poses, cerca de 20 pares) em cada sala |
-| Escotilhas e seus filhotes | 1, 2 e 4 (14) | a lógica de escotilha das fases 7 e 8 | 2 estados de 32 x 32 e o filhote, cerca de 18 pares por sala |
-| Cinco lançadores | 1 | `s4_start_nodes` com uma tabela da sala 0 | desenho dos lançadores com os caracteres da fase 1, cerca de 8 pares |
-| Prêmios do bônus | 9 a 12 (284) | produtor por roteiro, toque, cadeia de cápsulas e prêmio que sobe | os desenhos de caractere dos prêmios, cerca de 12 pares |
+| 0 (1) | par do tipo 3 e fila do tipo 4 | 9 setores | 14 |
+| 0 (1) | canhões | 18 | 5 |
+| 0 (1) | escotilhas e filhotes | 6 | 11 |
+| 0 (1) | cinco lançadores e seus mísseis | 5 | 14 |
+| 1 (2) | canhões | 44 | 5 |
+| 1 (2) | escotilhas e filhotes | 4 | 11 |
+| 2 (3) | canhões | 14 | 5 |
+| 3 (4) | canhões | 11 | 5 |
+| 3 (4) | escotilhas e filhotes | 4 | 11 |
+| 8 a 11 (9 a 12) | canhões | 25, 23, 10, 7 | 5 |
+| 8 a 11 (9 a 12) | prêmios (caracteres $37 e $38, sprites $E0 a $FC) | 46, 40, 49, 149 | 13 |
+
+Por sala: 44 pares (1 408 bytes) na sala 0, 16 nas salas 1 e 3, 5 na sala 2 e 18 em cada sala bônus. Os 5 pares do canhão são iguais em todas as salas, então um lugar numa página comum de sprites serve todas. O resto é por fase e cabe numa página de 1 KiB trocável por sala na janela de sprites, como as fases 5, 7 e 8 já fazem. A conta foi passada ao agente de espaço.
+
+O código desses itens já tem modelo no cartucho: o par e a fila entram pelo motor comum de setores (`s4_sector_tick`), os canhões e as escotilhas pela lógica das fases 7 e 8 (`s7_script`, `s8_installations`), os lançadores por `s4_start_nodes` com uma tabela da sala 0. Os prêmios pedem um produtor por roteiro (`p00:$5D81`), o toque que revela o prêmio escondido (tipo $19), a cadeia de cápsulas que paga 1, 2, 5, 10, 20, 50 e 100 (tabela `p01:$7563`) e o prêmio que sobe flutuando (tipo $1A).
 
 ## Tabelas completas do MSX
 
