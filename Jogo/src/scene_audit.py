@@ -149,8 +149,10 @@ def verify_scenes(rom, labels, end_bank, report, output):
         layout = list(struct.iter_unpack("bBBb",read(actors,address+1,count*4)))
         ink = opaque(layout,patterns)
         image = Image.open(BASE/("BaseMSX" if artist.startswith("msx-") else "BaseNES")/"AssetsROM"/(artist+".png")).convert("RGBA")
-        if 5<=i<8 and any((a&3)!=3 for _,_,a,_ in layout):
-            raise ValueError("Native tracker green did not reach OBJ palette 3")
+        # Gradius II art rule (22/12/2026): the MSX tracker is redrawn in the
+        # P0 ramp 20/22/02 (light, mid, dark rim) instead of the TMS green.
+        if 5<=i<8 and (any((a&3)!=0 for _,_,a,_ in layout) or list(colors[1:4])!=[0x20,0x22,0x02]):
+            raise ValueError("Stage 2 tracker is not drawn in the Gradius II P0 ramp")
         pixels = {(x-8,y-8) for y,x in zip(*np.nonzero(np.array(image)[:,:,3]))}
         if pixels != ink:
             raise ValueError(("Stage 2 silhouette differs from its cartridge",artist))
