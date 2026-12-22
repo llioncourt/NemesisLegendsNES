@@ -102,10 +102,13 @@ moai_step:
  sta fire_y
  lda #4                    ; ring from Gradius II actor $37
  jsr fire_typed
+ bcc @aimed
+ jsr n1_ring_speed
+@aimed:
  ldx mo_index
  jmp @sync
 @reload:
- lda #64                   ; p01:$60C0, first-loop interval
+ lda n1_moai_gap           ; p01:$60BA: $40 - 2*E111
  sta mo_wait,x
  bne @sync
 @test_angle:

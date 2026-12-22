@@ -67,8 +67,9 @@ from revision_audit import verify_revision
 from combat_audit import verify_combat
 from hud import field_hud
 from flight_audit import audit_cart, labels_from_listing
-from n1_formations import formations as n1_formations, N1_WITHHELD
+from n1_formations import formations as n1_formations, N1_WITHHELD, rank_rules as n1_rank_rules
 from n1_formations_audit import verify as verify_n1_formations
+from n1_rank_audit import verify as verify_n1_rank
 
 BANK = 8192
 MODULE_BANKS = 25
@@ -554,6 +555,15 @@ def main():
     masks=bytes(m&~N1_WITHHELD if i<16 else m for i,m in enumerate(masks))
     third_tables+=db("sectors",masks)
     inc+=f"N1_STARTUP = {n1['startup_frames']}\n"
+    # Fields 1-4 follow the MSX difficulty E111 (n1_rank.asm, n1_speed.asm).
+    rules=n1_rank_rules()
+    if rules["core_speed"]&255 or rules["rain"]!=raw[0xab98-0x4000]:
+        raise ValueError("MSX difficulty operands")
+    inc+=f"N1_RANK_CAP = {rules['cap']}\n"+"".join(f"N1_{k.upper()} = {rules[k]}\n" for k in
+         ("curve","moai","rush_gap","rush_shot","s4_gap","walk","jump","mix","range","node","walker_fire",
+          "bolt_base","bolt_cap","ring_base","stone_base","core_slow","core_fast","core_speed"))
+    n1_rank_tables=db("n1_shoot",rules["shoot"])+db("n1_bursts",rules["bursts"])
+    n1_rank_tables+=db("n1_time_lo",[t&255 for t in rules["rush_time"]])+db("n1_time_hi",[t>>8 for t in rules["rush_time"]])
     if raw[0x303f:0x3045]!=bytes.fromhex("2101602244e0") or raw[7*8192+0x145:7*8192+0x14b]!=bytes.fromhex("366023343e06"):
         raise ValueError("Original transition timer")
     inc+=f"FADE_PERIOD = {raw[0x3041]}\nFADE_STEPS = {raw[7*8192+0x14a]}\n"
@@ -740,6 +750,7 @@ def main():
     third_tables+=db('live_prep_lo',[d&255 for d in triggers])+db('live_prep_hi',[d>>8 for d in triggers])
     actor_tables+=descriptors("s4_ceiling",ceiling_poses,db)
     actor_tables+=stone_tables
+    actor_tables+=db("n1_sine",rules["sine"])
     actor_tables+=db("hud_glyph_ids",field_hud()[1])
     actor_tables+=db("carrier_schedule",raw[3*BANK+0x5c7:3*BANK+0x5d7])
     actor_tables+=moai_tables(rooms[2]['moais'],rooms[2]['moai_forms'],rooms[2]['width'],db)
@@ -786,7 +797,7 @@ def main():
         (temp/"planet_scene.inc").write_text(planet_scene,encoding="ascii")
         (temp/"stage8.inc").write_text(eighth_tables,encoding="ascii")
         (temp/"stage7.inc").write_text(seventh_tables,encoding="ascii")
-        (temp/"stage6.inc").write_text(sixth_tables,encoding='ascii')
+        (temp/"stage6.inc").write_text(sixth_tables+n1_rank_tables,encoding='ascii')
         (temp/"stage5.inc").write_text(fifth_tables,encoding="ascii")
         (temp/"stage5_scene.inc").write_text(fifth_cells,encoding="ascii")
         (temp/"stage4.inc").write_text(fourth_tables,encoding="ascii")
@@ -797,7 +808,7 @@ def main():
         (temp/"forge_tables.inc").write_text(menu_table,encoding="ascii")
         (temp/"actor_tables.inc").write_text(actor_tables,encoding="ascii")
         (temp/"briefing_tables.inc").write_text(brief_tables,encoding="ascii")
-        for name in ("gofer_movie.asm","gofer_aux.asm","gofer_music.asm","gofer_arms.asm","gofer_equipment.asm","gofer_prizes.asm","gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
+        for name in ("gofer_movie.asm","gofer_aux.asm","gofer_music.asm","gofer_arms.asm","gofer_equipment.asm","gofer_prizes.asm","gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","n1_rank.asm","n1_speed.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
             shutil.copyfile(GAME/"src"/name,temp/name)
         modules=assemble("flight.asm","flight.bin",temp)
         labels=labels_from_listing(temp/"flight.asm.lst")
@@ -904,6 +915,7 @@ def main():
         report["stage6_audit"]=verify_sixth(rom,labels,5+len(data.pages))
         report["stage7_audit"]=verify_seventh(rom,labels,5+len(data.pages))
         report["n1_formations_audit"]=verify_n1_formations(rom,labels,5+len(data.pages))
+        report["n1_rank_audit"]=verify_n1_rank(rom,labels,5+len(data.pages))
         planet_report["readback"]=verify_planet(rom,labels,5+len(data.pages),planet_upper,second["planet_split"])
         report["nemesis2_first_planet"]=planet_report
         report["nemesis2_second_planet"]=dict(**p2_report,poses=p2_art,boss=boss2_evidence,readback=verify_second(rom,labels,5+len(data.pages),planet2,second_page,second_upper))

@@ -127,7 +127,7 @@ Situação: **ok** (igual ao MSX), **parcial** (existe, com diferença de posiç
 
 ### Diferença geral
 
-O MSX calcula a dificuldade `d` no começo de cada fase (fase menos um, mais quatro por volta) e a sobe a cada míssil, Option e escudo. O cartucho VRC7 fixa 5 nas fases 1 a 4 e usa a regra do MSX nas fases 5 a 8. Não mexi nisso.
+O MSX calcula a dificuldade `d` no começo de cada fase (fase menos um, mais quatro por volta) e a sobe a cada míssil, Option e escudo. Até o CP0039 o cartucho VRC7 fixava 5 nas fases 1 a 4. Agora segue a regra do MSX: ver [Dificuldade](#dificuldade).
 
 ## O que falta e o que cada item pede
 
@@ -215,11 +215,93 @@ Em `/home/claude/evidencia/n1-formacoes/` (fora do git):
 
 A branch foi rebaseada sobre a `vrc7-n8` no CP0034 (`91404f1`, arte Gradius II das fases 2 e 4). Com isso o build passa com todas as auditorias e gera a ROM `31375e7a9b4567514e1bd42e0f17ad7745829d95d74480120d99b60464789043`. `tools/ares_smoke.py` nas salas 0:0 a 0:11 com essa ROM: as 12 passam (nenhuma tela congelada, nenhuma volta ao título, nenhuma escrita descontrolada na PPU). Contra as capturas do CP0030 (`smoke_cp0030_final.png`), as salas 7 a 11 saem idênticas nos três quadros; as salas 0 a 6 mudam de 0,4% a 5,5% dos pixels, pelas formações, pelo X +8 e, nas salas 1 e 3, também pela arte do CP0034.
 
+## Dificuldade
+
+Decisão do dono (22/12): nas fases 1 a 4, a regra do MSX (fase menos um, mais um por míssil, por Option e por escudo, com os limites do desmonte) no lugar do 5 fixo.
+
+### A regra no desmonte
+
+A dificuldade do MSX é a célula `E111`. Todas as instruções abaixo são conferidas byte a byte por `n1_formations.rank_rules` antes de o build usar qualquer valor.
+
+- Onde é calculada: `p00:$41A3` (`dificultad_de_la_fase`) faz `E111 = min(4 x volta + fase - 1, 15)` nas fases 1 a 8 (da 9 em diante copia `E066`, as fases jogadas). Só `arranca_la_fase` (`$416A`) a chama, e só no começo da partida e depois de perder uma vida (`monta_la_fase_que_toque`, `$4129`; quem morre numa fase bônus recomeça na fase seguinte da rota, tabela `$418F`).
+- Quando muda depois disso: `p01:$6FD0` (`pasa_a_la_fase_siguiente`) soma 1 ao vencer uma fase; passada a oitava, volta à fase 1, tira 4 (com piso 0) e soma uma volta. `p01:$6FB9` (`salta_a_la_fase`), o salto para dentro e para fora das fases bônus, recomeça por `$4100` sem somar nada e sem recalcular. Como a rota de verdade é 1, 2, 9, 3, 10, 4, 11, 5, 6, 7, 12, 8, cada fase bônus visitada deixa as fases seguintes um ponto abaixo da rota sem bônus. `p01:$70CA` (`sube_la_dificultad`) soma 1 a cada míssil (`$A0A9`), Option (`$A0C8`) e escudo (`$A0D5`; o `C=2` de `$A0D3` é sobrescrito pelo `C=1` de `$70CA`, então também é um ponto).
+- Teto: `$70CA` só grava o novo valor se ele for menor que 16, então o máximo é 15; o começo de fase também topa em 15.
+- No cartucho a campanha segue para o *Nemesis 2* depois da fase 8, então só existe a primeira volta: `E111 = min(fase - 1 - fases bônus visitadas + mísseis, Options e escudos pegos, 15)`, contado desde o último começo frio (partida, escolha de fase ou vida perdida).
+
+| Caminho, sem pegar nada | Fase 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| Sem fase bônus | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| Com a fase 9 (depois da 2) | 0 | 1 | 1 | 2 | 3 | 4 | 5 | 6 |
+| Com a 9 e a 10 | 0 | 1 | 1 | 1 | 2 | 3 | 4 | 5 |
+| Com a 9, a 10 e a 11 | 0 | 1 | 1 | 1 | 1 | 2 | 3 | 4 |
+| Com as quatro | 0 | 1 | 1 | 1 | 1 | 2 | 3 | 3 |
+| CP0039 (antes) | 5 | 5 | 5 | 5 | 4 | 5 | 6 | 7 |
+
+### Como o cartucho faz agora
+
+- `s2_reset` (toda entrada de sala) conta as fases bônus: zera `n1_detour` num começo frio e soma 1 a cada entrada morna nas salas 8 a 11; grava `n1_base = sala - n1_detour`.
+- `n1_rank` (`Jogo/src/n1_rank.asm`, banco 55), chamado por `first_rank` no `step_world` antes de qualquer produtor das salas 0 a 3, grava `s5_rank = min(n1_base + max(equipamento, s5_bonus_rank), 15)`, a mesma fórmula que o Codex já usava nas salas 4 a 7 (`s5_tick`, `s6_rank_init`), que agora também partem de `n1_base` em vez da sala. `s5_bonus_rank` é o equipamento no começo frio mais cada míssil, Option e escudo pegos (`flight.asm`, `@raise_rank`).
+- No mesmo passo saem todos os valores que os produtores das salas 0 a 3 tiram de `E111`. Os que o MSX fixa no começo de um evento (a chuva, a investida da fase 3, a formação e os canhões da fase 4) são copiados uma vez para `s2_rain_gap` e `n1_reload`, como o MSX copia para `E975`, `E157` e `E1B5`.
+- A velocidade dos tiros mirados é calculada por `n1_velocity` (`Jogo/src/n1_speed.asm`, banco 41) a partir das 64 amostras de seno de `p01:$6853`, só quando a dificuldade muda. As salas 5 a 7 usam a mesma rotina (antes copiavam tabelas prontas das dificuldades 5 a 15, que saíram: o banco 55 ganhou 563 bytes livres). A sala 4 (fase 5) continua com a tabela fixa de dificuldade 5, como antes.
+
+| O que depende de `E111` nas fases 1 a 4 | MSX | Antes (CP0039) | Depois |
+|---|---|---|---|
+| Espera até o primeiro tiro de cada nave | `p01:$6B84`, tabela `$6B97[d]` mais 0 a 7 | `$6B97[5]` = 64 | `$6B97[E111]` |
+| Tamanho da fila (tipo 4) | `p03:$A490`, tabela `$A4AA[d]` | 5 | `$A4AA[E111]` |
+| Espera do par e da fila | `p03:$A49C`, `$70 - 2d` | 102 | `$70 - 2 x E111` |
+| Andarilhos, saltadores, mistos | `p03:$A618`, `$A653`, `$A684`: `$70`, `$60`, `$50` menos `4d` | 92, 76, 60 | menos `4 x E111` |
+| Tiros do andarilho plantado | `p03:$AAF0`: a cada `$3C - 2d` quadros, nos 90 quadros plantado | um tiro, 45 quadros depois de plantar | a cada `$3C - 2 x E111` |
+| Chuva de pedras (fase 2) | `p03:$AB94`: `$14 - d`, fixado no começo | 15 | `$14 - E111`, fixado |
+| Velocidade da pedra crescida | `p03:$AD1E`: `$40 + d` | `$45` | `$40 + E111` |
+| Recarga do moai | `p01:$60BA`: `$40 - 2d` | 64 (como `d = 0`) | `$40 - 2 x E111` |
+| Velocidade do anel do moai (tipo `$0E`) | `p01:$6C57`: `$60 + 2d`, sem teto | `$5A` (a do tiro comum) | `$60 + 2 x E111` |
+| Investida da fase 3: duração, intervalo, margem, tiro | `p02:$83DA`, `$83E8`, `$858A`, `$868C` | 750, 50, 76, 24 | `(E111 + $14) x $1E`, `$3C - 2 x E111`, `$60 - 4 x E111`, `$22 - 2 x E111` |
+| Formação da fase 4 | `p02:$8CF9`: `$48 - 2d`, fixado | 62 | `$48 - 2 x E111` |
+| Os cinco canhões da fase 4 | `p02:$8E80`: `$5C - 4d`, fixado | 72 | `$5C - 4 x E111` |
+| Velocidade do tiro mirado | `p01:$661C`: `min($50 + 2d, $60)` | `$5A` | `min($50 + 2 x E111, $60)` |
+| Big Core: quadros por passo | `p01:$7E34`: 5, 4 a partir de `d = 4`, 3 a partir de `d = 10` | 5 | por `E111` |
+| Big Core: velocidade dos quatro tiros | `p01:$7DD8`: `$FA00 - $20 x (d + 1)` | `$FA00` | por `E111` |
+| A nave que volta (tipo 2) atira | `p03:$A8B2`: de `d = 8` em diante | nunca (`d = 5`) | de `E111 = 8` em diante |
+
+Valores por dificuldade (todos relidos do cartucho pronto pela auditoria):
+
+| E111 | Primeiro tiro | Fila | Par e fila | Andarilhos | Saltadores | Mistos | Andarilho plantado | Chuva | Moai | Investida | Peças | Formação 4 | Canhões 4 | Tiro mirado | Anel | Pedra | Passo do Big Core | Tiro do Big Core (pixels por quadro) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 128 | 3 | 112 | 112 | 96 | 80 | 60 | 20 | 64 | 600 | 60 | 72 | 92 | $50 | $60 | $40 | 5 | -6,125 |
+| 1 | 112 | 3 | 110 | 108 | 92 | 76 | 58 | 19 | 62 | 630 | 58 | 70 | 88 | $52 | $62 | $41 | 5 | -6,250 |
+| 2 | 104 | 3 | 108 | 104 | 88 | 72 | 56 | 18 | 60 | 660 | 56 | 68 | 84 | $54 | $64 | $42 | 5 | -6,375 |
+| 3 | 96 | 4 | 106 | 100 | 84 | 68 | 54 | 17 | 58 | 690 | 54 | 66 | 80 | $56 | $66 | $43 | 5 | -6,500 |
+| 4 | 72 | 4 | 104 | 96 | 80 | 64 | 52 | 16 | 56 | 720 | 52 | 64 | 76 | $58 | $68 | $44 | 4 | -6,625 |
+| 5 | 64 | 5 | 102 | 92 | 76 | 60 | 50 | 15 | 54 | 750 | 50 | 62 | 72 | $5A | $6A | $45 | 4 | -6,750 |
+| 6 | 56 | 5 | 100 | 88 | 72 | 56 | 48 | 14 | 52 | 780 | 48 | 60 | 68 | $5C | $6C | $46 | 4 | -6,875 |
+| 7 | 48 | 6 | 98 | 84 | 68 | 52 | 46 | 13 | 50 | 810 | 46 | 58 | 64 | $5E | $6E | $47 | 4 | -7,000 |
+| 8 | 40 | 6 | 96 | 80 | 64 | 48 | 44 | 12 | 48 | 840 | 44 | 56 | 60 | $60 | $70 | $48 | 4 | -7,125 |
+| 9 | 36 | 6 | 94 | 76 | 60 | 44 | 42 | 11 | 46 | 870 | 42 | 54 | 56 | $60 | $72 | $49 | 4 | -7,250 |
+| 10 | 32 | 7 | 92 | 72 | 56 | 40 | 40 | 10 | 44 | 900 | 40 | 52 | 52 | $60 | $74 | $4A | 3 | -7,375 |
+| 11 | 28 | 7 | 90 | 68 | 52 | 36 | 38 | 9 | 42 | 930 | 38 | 50 | 48 | $60 | $76 | $4B | 3 | -7,500 |
+| 12 | 26 | 7 | 88 | 64 | 48 | 32 | 36 | 8 | 40 | 960 | 36 | 48 | 44 | $60 | $78 | $4C | 3 | -7,625 |
+| 13 | 24 | 8 | 86 | 60 | 44 | 28 | 34 | 7 | 38 | 990 | 34 | 46 | 40 | $60 | $7A | $4D | 3 | -7,750 |
+| 14 | 20 | 8 | 84 | 56 | 40 | 24 | 32 | 6 | 36 | 1020 | 32 | 44 | 36 | $60 | $7C | $4E | 3 | -7,875 |
+| 15 | 16 | 8 | 82 | 52 | 36 | 20 | 30 | 5 | 34 | 1050 | 30 | 42 | 32 | $60 | $7E | $4F | 3 | -8,000 |
+
+### Como foi provado
+
+- `Jogo/src/n1_rank_audit.py` (no build, chave `n1_rank_audit` de `verificacao.json`) executa as rotinas direto da ROM pronta com `Jogo/src/n1_cpu.py`, um interpretador de 6502 que mapeia os bancos do VRC7, e compara os resultados com os valores do MSX: `n1_rank` em 3 456 combinações de escudo, Options, míssil, pontos ganhos e base de sala (a dificuldade e as 13 células que saem dela); `s2_reset` em 128 rotas (8 salas de partida e as 16 escolhas de fase bônus), contra o modelo de rota do MSX, e o recomeço frio depois de uma fase bônus; `n1_velocity` nas 16 dificuldades contra `seno x velocidade x 8 / 256` de `p01:$6731`, e que não reescreve nada sem mudança de dificuldade; `bolt_component`, que dá a tabela por dificuldade às salas 0 a 3 e 5 a 7 e a fixa às outras; o anel do moai (16 dificuldades, 4 ângulos, 4 sinais), a pedra (16 x 64), o relógio do andarilho, o passo e o tiro do Big Core; e as instruções de cada produtor, que leem o valor e não mais uma constante. As tabelas `$6B97`, `$A4AA`, o seno `$6853` e as durações da investida são comparadas com o MSX.
+- As auditorias que dependiam da dificuldade 5 passaram a conferir a leitura do valor: `scene_audit` (chuva e primeiro tiro da fase 2), `stage4_audit` (formação e canhões, com a simulação dos canhões repetida nas 16 dificuldades e a de referência na dificuldade 3, a da fase 4 sem bônus e sem nada pego), `stage6_audit` (a chamada de `sixth_velocity`) e `n1_formations_audit` (as esperas dos andarilhos e saltadores, e que `s2_reset` não fixa mais a dificuldade).
+- Pior caso de `n1_rank`: 196 ciclos por atualização.
+- Espaço: banco 4 com 36 bytes a mais em uso (sobram 55), banco 41 com 151 (sobram 13 antes do rabo de dados), banco 45 com 23 (sobram 25), banco 53 com 1. No banco 55 saíram as tabelas de velocidade da fase 6 (563 bytes) e entrou `n1_rank` (209): sobram 361.
+
+### O que fica diferente do MSX
+
+- O erro de pontaria de `p01:$667E` (da dificuldade 7 em diante o MSX desvia o tiro com o registro R do Z80) não existe em nenhuma sala do cartucho, nem nas fases 5 a 8. Ficou de fora.
+- A sala 4 (fase 5) continua com a velocidade fixa da dificuldade 5 no tiro mirado e nos tiros dos brotos, como antes; o Big Core dessa sala usa a dificuldade da última atualização antes do chefe.
+- Coisas que no MSX saem do registro R e não da dificuldade continuam fixas: os passos de cada movimento do Big Core (8 a 11 no MSX, 11 no cartucho) e o tempo de caminhada do andarilho (45 a 76 no MSX, 45 no cartucho).
+
 ## O que não foi feito
 
 - Tudo o que pede desenho novo nas salas sem CHR livre (tabela acima): o par e a fila da fase 1, os canhões das fases 1 a 4 e 9 a 12, as escotilhas das fases 1, 2 e 4, os cinco lançadores da fase 1 e os prêmios das fases bônus. A conta de pares por sala foi passada ao agente de espaço.
 - O atraso de 64 atualizações no começo da fase vale nas salas 0, 1 e 7; nas salas 2 a 6 os produtores começam na primeira coluna.
-- A dificuldade continua fixa em 5 nas fases 1 a 4 (o MSX usa fase menos um, mais um por míssil, Option e escudo). Mudar isso é mudar uma regra que o cartucho já tem, então fica para o dono decidir.
+- A dificuldade das fases 1 a 4 ficou fixa em 5 até o CP0039. O dono escolheu a regra do MSX, que entrou depois: ver [Dificuldade](#dificuldade).
 - No MSX, explosões e cápsulas ocupam as mesmas 12 vagas dos inimigos e contam na espera por vaga das tandas; no cartucho elas têm tabelas próprias, então as tandas acham vaga um pouco mais cedo.
 
 ## Tabelas completas do MSX

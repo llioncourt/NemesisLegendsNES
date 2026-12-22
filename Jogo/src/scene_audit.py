@@ -122,14 +122,14 @@ def verify_scenes(rom, labels, end_bank, report, output):
     ordered(a,[bytes([0xc9,field["storm_column"]>>8]),bytes([0xc9,field["storm_column"]&255]),
                bytes([0xa9,field["storm_ticks"]&255])+ref(0x8d,0x7d42),
                bytes([0xa9,field["storm_ticks"]>>8])+ref(0x8d,0x7d43),
-               bytes([0xa9,field["storm_interval_ticks"]])+ref(0x8d,0x7d44),
+               bytes([0xa9,field["storm_interval_base"],0x38])+ref(0xed,0x6551)+ref(0x8d,0x7d44),
                ref(0xd9,"s2_wall_hi"),ref(0xd9,"s2_wall_lo"),ref(0xb9,"s2_wall_y")])
     world = read(4,"step_world",labels["move_ship"]-labels["step_world"])
     ordered(world,[ref(0x20,"s2_tick"),ref(0x20,"update_enemies"),ref(0xad,0x7d40)])
     required(read(actors,"s2_rain",labels["s2_or_ground"]-labels["s2_rain"]),
              bytes.fromhex("290fa8")+ref(0xb9,"s2_rain_x"))
     reload_code = read(actors,"s2_shot_delay",labels["s2_rain"]-labels["s2_shot_delay"])
-    required(reload_code,bytes.fromhex("29071869")+bytes([field["ship_shot_delay_base"]]))
+    required(reload_code,bytes.fromhex("290718")+ref(0x6d,0x6554))
     required(read(actors,"s2_shoot",labels["s2_aim"]-labels["s2_shoot"]),ref(0x20,"fire_typed"))
     growth_gate = ref(0xbd,0x7d70)+bytes.fromhex("c90bb0021860")
     required(read(combat,"actor_test",125),bytes.fromhex("c908d0")+bytes([len(growth_gate)])+growth_gate)

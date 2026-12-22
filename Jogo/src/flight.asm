@@ -1235,6 +1235,7 @@ step_world:
  jsr fifth_tick
  jmp @enemies
 @fourth:
+ jsr first_rank
  cmp #3
  bne @prior
  lda boss
@@ -2469,6 +2470,7 @@ story_free_40:
  include "draw_drops.asm"
  include "hud_layout.asm"
  include "stone_field.asm"
+ include "n1_speed.asm"
  include "actor_tables.inc"
 story_free_41:
  pad $e000,$ff
@@ -2522,6 +2524,7 @@ story_free_54:
  base $c000
  include "stage6.asm"
  include "stage6_sky.asm"
+ include "n1_rank.asm"
  include "stage6.inc"
  include "organic_field.asm"
  include "p5_cells.inc"

@@ -21,9 +21,6 @@ s6_sky_fine=$65f8
 s6_arm_fire=$65fa             ; per-limb muzzle is inside the playfield
 s6_root_age=$65fe
 s6_root_mode=$660a
-s6_velocity_tag=$573          ; reset along with the mobile cores
-s6_velocity_lo=$6d80          ; the two field velocity tables follow the beam state
-s6_velocity_hi=$6dc0
 
 s6_rank_init:
  lda #0
@@ -38,14 +35,14 @@ s6_rank_init:
  lda s5_bonus_rank
 @gear:
  clc
- adc room
+ adc n1_base
  cmp #16
  bcc @rank
  lda #15
 @rank:
  tay
  sta s5_rank
- jsr s6_velocity_init
+ jsr sixth_velocity
  ldy s5_rank
  lda s6_shoot_gap,y
  sta s5_shoot_gap
@@ -80,27 +77,6 @@ s6_tick:
  and #1
  beq @done
  jmp sixth_curves
-@done:
- rts
-
-s6_velocity_init:
- tya
- clc
- adc #1
- cmp s6_velocity_tag
- beq @done
- sta s6_velocity_tag
- ldx s6_rank_speed,y
- ldy #0
-@copy:
- lda s6_speed_low,x
- sta s6_velocity_lo,y
- lda s6_speed_high,x
- sta s6_velocity_hi,y
- inx
- iny
- cpy #64
- bcc @copy
 @done:
  rts
 

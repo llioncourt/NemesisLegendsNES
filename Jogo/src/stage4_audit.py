@@ -8,6 +8,11 @@ from PIL import Image, ImageDraw
 from assets import BASE, RGB, cartridge, encode_background, tiles_nes
 from stage4 import source_art, stage_source
 from flight_combat import opaque, pieces
+from n1_formations import rank_values
+from n1_rank_audit import RAM
+
+# Stage 4 at a cold start on the main route: E111 = stage - 1, no power-up.
+REFERENCE_RANK = 3
 
 
 def check_routes(tables, start_x, start_y, duration, gap, capacity, min_y):
@@ -147,8 +152,10 @@ def verify_fourth(rom,labels,end_bank,report,output):
             op(0x20,'fourth_fliers'),op(0x20,'s4_walkers'),op(0x4c,'s4_ground_wave'))
     require(third,'s4_start_nodes','s4_nodes_tick',bytes([0xa9,constants['S4_NODE_HP']])+op(0x9d,0x7e00))
     require(third,'s4_nodes_tick','s4_rush',op(0x20,'bolt_slot'),bytes([0xa9,constants['S4_BOLT_VX']]),
-            bytes([0xa9,constants['S4_NODE_PERIOD']]))
-    require(third,'s4_rush','s4_move',bytes([0xa9,constants['S4_GAP']]),bytes([0xa9,constants['S4_SHIP_HP']]),
+            op(0xad,RAM['n1_reload']))
+    require(third,'s4_start_nodes','s4_nodes_tick',op(0xad,RAM['n1_node_gap'])+op(0x8d,0x7dcb)+op(0x8d,RAM['n1_reload']))
+    require(third,'s4_tick','s4_sector_tick',op(0xad,RAM['n1_s4_gap'])+op(0x8d,0x7dcb)+op(0x8d,RAM['n1_reload']))
+    require(third,'s4_rush','s4_move',op(0xad,RAM['n1_reload']),bytes([0xa9,constants['S4_SHIP_HP']]),
             op(0x20,'s4_move'),op(0xbd,0x7040),op(0xbd,0x7030),op(0x8d,0x7d40))
     require(third,'s4_move','fourth_actor_shape',op(0x79,'s4_dx'),op(0x79,'s4_dy'),
             op(0xb9,'s4_axis'),op(0xd9,'s4_threshold'),bytes.fromhex('c0 0a'),bytes.fromhex('c9 f0'))
@@ -201,8 +208,12 @@ def verify_fourth(rom,labels,end_bank,report,output):
 
     # Follow the muzzle and the same tile probed by the port as the camera advances.
     # A gun that spawns its missile inside the carrier hull cannot threaten the pilot.
-    volleys={}
-    for elapsed in range(constants['S4_NODE_PERIOD'],256,constants['S4_NODE_PERIOD']):
+    # The guns step every $5C - 4*E111 updates (p02:$8E80), latched at their start.
+    volleys_by_rank={}
+    for rank in range(16):
+      volleys={}
+      period=rank_values(rank)['node']
+      for elapsed in range(period,256,period):
         visible=[]
         for i,node_x in enumerate(tables['s4_node_x']):
             screen_x=node_x-elapsed-1
@@ -223,8 +234,10 @@ def verify_fourth(rom,labels,end_bank,report,output):
             visible.append(i)
         if visible:
             volleys[elapsed]=visible
+      volleys_by_rank[rank]=volleys
+    volleys=volleys_by_rank[REFERENCE_RANK]
     if list(volleys.values())!=[list(range(5))]*2:
-        raise ValueError(('Stage 4 gunfire at default difficulty',volleys))
+        raise ValueError(('Stage 4 gunfire at the reference difficulty',volleys))
 
     hull_ink=[]
     figures=[]
@@ -271,10 +284,11 @@ def verify_fourth(rom,labels,end_bank,report,output):
         if upside_down!={(x,-1-y) for x,y in ground} or hit!=upside_down:
             raise ValueError(('Reflected walker art and hitbox',i))
     routes=check_routes(tables,constants['S4_SHIP_X'],constants['S4_SHIP_Y'],
-                        constants['S4_DURATION'],constants['S4_GAP'],constants['S4_SLOTS'],value(3,'min_ship_y',3))
+                        constants['S4_DURATION'],rank_values(REFERENCE_RANK)['s4_gap'],constants['S4_SLOTS'],value(3,'min_ship_y',3))
     make_atlas(output,Image.fromarray(rgb),figures,[(value(3,'lava_stage4_col')+256,'Erupção'),
                (constants['S4_NODES'],'Canhões'),(constants['S4_STOP'],'Formação'),(constants['S4_BOSS'],'Big Core')])
     return {'source':'finished N8 PRG/CHR and original cartridges','world_columns':width,'map_and_collision_cells':width*22,
             'producer_sectors':len(tables['s4_sectors']),'poses_with_source_silhouette':len(actual_art),
             'reflected_walker_poses_and_masks':6,'object_mask_opaque_pixels':hull_ink,
-            'unopposed_battery_volleys':volleys,'routes':routes,'stage_exit':value(3,'exit_normal',3)+1,'emulator_or_hardware_run':False}
+            'unopposed_battery_volleys':volleys,'reference_rank':REFERENCE_RANK,
+            'battery_volleys_by_rank':{r:list(v) for r,v in volleys_by_rank.items()},'routes':routes,'stage_exit':value(3,'exit_normal',3)+1,'emulator_or_hardware_run':False}

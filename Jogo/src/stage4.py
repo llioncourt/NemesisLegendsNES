@@ -29,7 +29,6 @@ def stage_source(raw):
         imm(p, opcode)
         return word(p+1)
 
-    difficulty = 5
     obj = read(pointer(0x8d25,0x11),10)
     count = imm(0x8e95,6)
     entries = read(pointer(0x8e8e,0x21),2*count)
@@ -37,14 +36,13 @@ def stage_source(raw):
     if word(0x7c41+2*b(0x6e79)) != 0x8ce4:
         raise ValueError('Stage 4 encounter dispatch')
     k = {'S4_NODES':pointer(0x6e6b,0x11), 'S4_STOP':word(0x4499+4*6+4),
-         'S4_DURATION':pointer(0x8cf3,0x21), 'S4_GAP':imm(0x8cfd,0xd6)-2*difficulty,
+         'S4_DURATION':pointer(0x8cf3,0x21),
          'S4_SLOTS':imm(0x8d1f,6), 'S4_SHIP_HP':obj[9], 'S4_SHIP_X':obj[5],
          'S4_SHIP_Y':obj[3]+32,
          'S4_NODE_COUNT':count, 'S4_NODE_HP':imm(0x8ea8,0x3e),
-         'S4_NODE_PERIOD':imm(0x8e85,0xd6)-4*difficulty, 'S4_NODE_MIN_X':imm(0x8f69,0xfe),
+         'S4_NODE_MIN_X':imm(0x8f69,0xfe),
          'S4_MUZZLE':imm(0x8f7a,0xd6), 'S4_BOLT_VX':imm(0x8f88,0x36),
-         'S4_WALK_GAP':imm(0xa61d,0xd6)-4*difficulty, 'S4_JUMP_GAP':imm(0xa658,0xd6)-4*difficulty,
-         'S4_MIX_GAP':imm(0xa689,0xd6)-4*difficulty, 'S4_JUMP_Y':imm(0xa662,0x1e)+40,
+         'S4_JUMP_Y':imm(0xa662,0x1e)+40,
          'S4_JUMP_X':imm(0xa664,0x16), 'S4_MIX_LEVEL':imm(0xa6a9,0xfe)+40,
          'S4_WALK_COUNT':imm(0xa63a,0x36), 'S4_JUMP_COUNT':imm(0xa673,0x36),
          'S4_MIX_COUNT':imm(0xa6ba,0x36), 'S4_NORMAL_DAMAGE':imm(0x7750,0x0e),

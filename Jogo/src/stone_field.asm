@@ -33,9 +33,25 @@ s2_reset:
  ; p00:$41EA: every field (re)start sets E129 = $40 before tandas and sectors.
  lda #N1_STARTUP
  sta n1_delay
- ; Fields 1-4 keep the first-campaign difficulty; 5-8 recompute it every update.
- lda #S2_DIFFICULTY
- sta s5_rank
+ ; MSX E111 starts from the stage at a cold start (p00:$41A3) and gains one
+ ; per stage cleared (p01:$6FD0). The warps into and out of a bonus field
+ ; (p01:$6FB9) skip that gain, so each bonus field visited counts one detour.
+ lda flow_state
+ bne @warm
+ sta n1_detour
+ beq @base
+@warm:
+ lda room
+ cmp #8
+ bcc @base
+ cmp #12
+ bcs @base
+ inc n1_detour
+@base:
+ lda room
+ sec
+ sbc n1_detour
+ sta n1_base
  jmp third_reset
 
 s2_rng:
@@ -127,8 +143,11 @@ s2_tick:
  sta s2_time
  lda #>S2_DURATION
  sta s2_time+1
- lda #S2_INTERVAL-S2_DIFFICULTY
+ lda #S2_INTERVAL               ; p03:$AB94: $14 - E111, latched at the start
+ sec
+ sbc s5_rank
  sta s2_wait
+ sta s2_rain_gap
  rts
 @walls:
  ldy #S2_WALLS-1
@@ -183,20 +202,7 @@ s2_curves:
  bpl @capacity
  rts
 @room:
- lda room
- cmp #7
- beq @fifth
- cmp #6
- beq @fifth
- cmp #5
- beq @fifth
- cmp #4
- beq @fifth
- lda #S2_SQUAD_TIME-2*S2_DIFFICULTY
- bne @interval
-@fifth:
- lda s5_curve_gap
-@interval:
+ lda s5_curve_gap               ; p03:$A49C, every field
  sta s2_curve_wait
  lda carrier_cursor
  and #15
@@ -240,22 +246,9 @@ s2_curve_member:
 s2_trackers:
  lda s2_burst
  bne @member
- lda room
- cmp #7
- beq @fifth
- cmp #6
- beq @fifth
- cmp #4
- beq @fifth
- lda #S2_BURST_SIZE
- sta s2_burst
- lda #S2_SQUAD_TIME-2*S2_DIFFICULTY
- bne @init
-@fifth:
- lda s5_burst_size
+ lda s5_burst_size              ; p03:$A490, every field
  sta s2_burst
  lda s5_curve_gap
-@init:
  sta s2_gap
  rts
 @member:
@@ -281,27 +274,10 @@ s2_trackers:
  rts
 
 s2_shot_delay:
- lda room
- cmp #7
- beq @ranked
- cmp #6
- beq @ranked
- cmp #5
- beq @ranked
- cmp #4
- bne @usual
-@ranked:
- jsr s2_rng
+ jsr s2_rng                     ; p01:$6B84, every field
  and #7
  clc
  adc s5_shoot_gap
- sta actor_timer,x
- rts
-@usual:
- jsr s2_rng
- and #7
- clc
- adc #S2_SHOT_DELAY
  sta actor_timer,x
  rts
 
@@ -319,7 +295,7 @@ s2_rain:
 @fall:
  dec s2_wait
  bne @done
- lda #S2_INTERVAL-S2_DIFFICULTY
+ lda s2_rain_gap
  sta s2_wait
  jsr s2_rng
  and #15
@@ -582,17 +558,18 @@ s2_aim:
  ora s2_tag
  tay
  lda aim_angle,y
+ sta s2_tag
  tay
- lda s2_speed_lo,y
+ jsr n1_stone_speed
  sta s2_vyfrac,x
- lda s2_speed_hi,y
+ lda n1_hi
  sta enemy_vy,x
- tya
+ lda s2_tag
  eor #63
  tay
- lda s2_speed_lo,y
+ jsr n1_stone_speed
  sta s2_vxfrac,x
- lda s2_speed_hi,y
+ lda n1_hi
  sta enemy_vx,x
  lda shipx
  cmp enemy_x,x

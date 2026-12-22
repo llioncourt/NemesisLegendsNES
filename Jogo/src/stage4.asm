@@ -48,8 +48,9 @@ s4_tick:
  sta s3_time
  lda #>S4_DURATION
  sta s3_time+1
- lda #S4_GAP
+ lda n1_s4_gap                  ; p02:$8CF9 latched at the start
  sta s3_period
+ sta n1_reload
  rts
 @normal:
  lda s4_mode
@@ -127,7 +128,7 @@ s4_walkers:
 @tick:
  dec s4_walk_clock
  bne @done
- lda #S4_WALK_GAP
+ lda n1_walk_gap
  ldy room
  cpy #7
  bne @interval
@@ -170,7 +171,7 @@ s4_ground_wave:
  lda s4_sector
  and #$20
  bne @mixed
- lda #S4_JUMP_GAP
+ lda n1_jump_gap
  sta s4_ground_clock
  inc s4_carrier
  lda #S4_JUMP_Y
@@ -180,7 +181,7 @@ s4_ground_wave:
  bne @right
  beq @jumper
 @mixed:
- lda #S4_MIX_GAP
+ lda n1_mix_gap
  sta s4_ground_clock
  lda s4_ground_left
  cmp #4
@@ -212,8 +213,9 @@ s4_ground_wave:
 s4_start_nodes:
  lda #1
  sta s4_mode
- lda #S4_NODE_PERIOD
+ lda n1_node_gap                ; p02:$8E80 latched at the start
  sta s3_period
+ sta n1_reload
  ldx #S4_NODE_COUNT-1
 @install:
  lda s4_node_x,x
@@ -280,7 +282,7 @@ s4_nodes_tick:
  bcc @each
  lda s3_period
  bne @active
- lda #S4_NODE_PERIOD
+ lda n1_reload
  sta s3_period
 @active:
  ldx #S4_NODE_COUNT-1
@@ -309,7 +311,7 @@ s4_rush:
  beq @advance
  dec s3_period
  bne @advance
- lda #S4_GAP
+ lda n1_reload
  sta s3_period
  ldx #0
 @free:

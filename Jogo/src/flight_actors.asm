@@ -28,6 +28,7 @@ ground_step:
  jsr ground_face_ship
  lda #90                   ; p03:$AA17, plant before aiming
  sta actor_timer,x
+ jsr n1_walker_clock       ; p03:$AA21
  jmp ground_fit
 @plant:
  lda boss
@@ -37,17 +38,19 @@ ground_step:
  bne @stand
  jmp actor_leave
 @stand:
- lda actor_timer,x
- cmp #45
- bne @wait
+ dec actor_timer,x         ; p03:$AA39, no shot on the last planted frame
+ beq @rise
+ dec n1_fire,x             ; p03:$AAFC
+ bne ground_fit
+ jsr n1_walker_clock
  lda shipy
  cmp enemy_y,x
  lda enemy_origin,x
  beq @floor_shot
- bcc @wait
+ bcc ground_fit
  bcs @fire
 @floor_shot:
- bcs @wait
+ bcs ground_fit
 @fire:
  lda enemy_x,x
  sta fire_x
@@ -56,9 +59,8 @@ ground_step:
  lda #2
  jsr fire_typed
  ldx ground_slot
-@wait:
- dec actor_timer,x
- bne ground_fit
+ jmp ground_fit
+@rise:
  lda #0
  sta enemy_phase,x
  lda #45
@@ -264,14 +266,12 @@ big_step:
  sta big_dy
  lda big_steps
  sta big_left
- lda big_cadence
- sta big_wait
+ jsr big_rate
  jmp big_volley
 @move:
  dec big_wait
  bne @done
- lda big_cadence
- sta big_wait
+ jsr big_rate
  dec big_left
  beq @done
  lda boss_y
@@ -295,7 +295,34 @@ big_step:
 @done:
  rts
 
+; p01:$7E34: five, four or three frames per step as E111 reaches 4 and 10.
+big_rate:
+ ldy big_cadence
+ lda s5_rank
+ cmp #N1_CORE_SLOW
+ bcc @set
+ dey
+ cmp #N1_CORE_FAST
+ bcc @set
+ dey
+@set:
+ sty big_wait
+ rts
+
 big_volley:
+ lda s5_rank               ; p01:$7DD8: $FA00 - $20*(E111 + 1)
+ eor #$ff
+ sta n1_lo
+ lda #$ff
+ ldy #5
+@scale:
+ asl n1_lo
+ rol a
+ dey
+ bne @scale
+ clc
+ adc #>N1_CORE_SPEED
+ sta n1_hi
  ldy #3
 @muzzle:
  lda boss_x
@@ -310,11 +337,12 @@ big_volley:
  bcc @next
  lda #2
  sta bolt_active,x
- lda #0
+ lda n1_lo
  sta bolt_dx,x
+ lda #0
  sta bolt_dy,x
  sta bolt_dy_hi,x
- lda #$fa
+ lda n1_hi
  sta bolt_dx_hi,x
 @next:
  dey

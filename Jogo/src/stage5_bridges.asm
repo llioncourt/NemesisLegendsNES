@@ -90,3 +90,24 @@ fifth_bud_shot:
  lda #FIFTH_SCENE
  sta $9000
  rts
+; Fields 1-4 recompute E111 before any producer of the update reads it
+; (A = room on entry and on return). n1_velocity also serves fields 6-8.
+first_rank:
+ cmp #4
+ bcs @done
+ lda #SIXTH_BANK
+ sta $9000
+ jsr n1_rank
+ lda #ACTOR_BANK
+ sta $9000
+ jsr n1_velocity
+ lda room
+@done:
+ rts
+sixth_velocity:
+ lda #ACTOR_BANK
+ sta $9000
+ jsr n1_velocity
+ lda #SIXTH_BANK
+ sta $9000
+ rts

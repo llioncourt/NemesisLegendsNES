@@ -252,6 +252,101 @@ def formations():
     return out
 
 
+@lru_cache(maxsize=1)
+def rank_rules():
+    """MSX difficulty E111 and every value that fields 1-4 derive from it.
+
+    Where it is computed (all instruction bytes checked):
+      p00:$41A3  dificultad_de_la_fase: E111 = min(4*round + stage - 1, 15);
+                 called only from arranca_la_fase ($416A), i.e. at a game
+                 start and when a life is lost.
+      p01:$6FD0  pasa_a_la_fase_siguiente: +1 when a stage is cleared.
+      p01:$6FB9  salta_a_la_fase: the warps into and out of the bonus stages
+                 restart through $4100 with no +1 and no recomputation.
+      p01:$70CA  sube_la_dificultad: +1, kept only while the result is < 16;
+                 called by the missile ($A0A9), Option ($A0C8) and shield
+                 ($A0D5, whose C=2 is overwritten by C=1 at $70CA).
+    """
+    m = Msx()
+    m.code(0x41a3, "3a61e0fe0930123d473a6ae0878780fe0f38023e0f3211e1c93a66e03211e1c9", 0)
+    m.code(0x416a, "cda341", 0)
+    m.code(0x70ca, "0e012111e17e81fe10d077c9", 1)
+    m.code(0x6fd0, "cdca70", 1)
+    m.code(0x6fb9, "3261e0af3207e13265e032c0e1cd0041", 1)
+    m.code(0xa0a5, "210fe234c3ca70", 3)
+    m.code(0xa0c1, "210be234cdfb9bc3ca70", 3)
+    m.code(0xa0cb, "2100e236032c360a0e02c3ca70", 3)
+    cap = m.imm(0x70d1, 0xfe) - 1
+    # The values each field 1-4 producer derives from E111, with the operands
+    # taken from the instructions themselves.
+    m.code(0x6b84, "e53a11e121976b856f300124ed5fe60786e1c9", 1)
+    m.code(0xa490, "3a11e111aaa4cd62401a772c3a11e187d670ed4477c9", 3)
+    m.code(0x60ba, "3a11e187ed44c640dd7704", 1)
+    m.code(0x661c, "3a11e187c650fe6038023e603210e1", 1)
+    m.code(0x6c57, "0e603a11e187813210e1", 1)
+    m.code(0xad1e, "3a11e1c6403210e1c9", 3)
+    m.code(0xab94, "3a11e1d614ed44", 3)
+    m.code(0xaaf0, "3a11e187d63ced44dd7710c9", 3)
+    for pc in (0xa618, 0xa653, 0xa684):
+        m.code(pc, "3a11e18787d6", 3)
+    m.code(0x83da, "3a11e1c614671e1ecd43672253e13a11e187d63ced44", 2)
+    m.code(0x6743, "06082e00552930011910fac9", 1)
+    m.code(0x858a, "3a11e18787d660ed44", 2)
+    m.code(0x868c, "3a11e187d622ed44dd7708c9", 2)
+    m.code(0x8cf9, "3a11e187d648ed44", 2)
+    m.code(0x8e80, "3a11e18787d65ced44", 2)
+    m.code(0x7dd8, "3a11e13ced446f26ff29292929291100fa19", 1)
+    m.code(0x7e34, "3a11e10e05fe0438060dfe0a38010d71", 1)
+    m.code(0xa8b2, "3a11e1fe08d43592", 3)
+    shoot = m.block(m.operand(0x6b88, 0x21, 1), 16, 1)
+    bursts = m.block(m.operand(0xa493, 0x11, 3), 16, 3)
+    rush_add, rush_mul = m.imm(0x83dd, 0xc6, 2), m.imm(0x83e0, 0x1e, 2)
+    values = dict(
+        cap=cap,
+        shoot=shoot, bursts=bursts, sine=m.block(0x6853, 64, 1),
+        rush_time=[(r + rush_add)*rush_mul for r in range(16)],
+        curve=m.imm(0xa4a0, 0xd6, 3), moai=m.imm(0x60c0, 0xc6, 1),
+        rush_gap=m.imm(0x83ec, 0xd6, 2), rush_shot=m.imm(0x8690, 0xd6, 2),
+        s4_gap=m.imm(0x8cfd, 0xd6, 2), walk=m.imm(0xa61d, 0xd6, 3),
+        jump=m.imm(0xa658, 0xd6, 3), mix=m.imm(0xa689, 0xd6, 3),
+        range=m.imm(0x858f, 0xd6, 2), node=m.imm(0x8e85, 0xd6, 2),
+        rain=m.imm(0xab97, 0xd6, 3), walker_fire=m.imm(0xaaf4, 0xd6, 3),
+        bolt_base=m.imm(0x6620, 0xc6, 1), bolt_cap=m.imm(0x6622, 0xfe, 1),
+        ring_base=m.imm(0x6c57, 0x0e, 1), stone_base=m.imm(0xad21, 0xc6, 3),
+        core_step=m.imm(0x7e37, 0x0e, 1), core_slow=m.imm(0x7e39, 0xfe, 1),
+        core_fast=m.imm(0x7e3e, 0xfe, 1), core_speed=m.operand(0x7de6, 0x11, 1),
+        fighter_fire=m.imm(0xa8b5, 0xfe, 3))
+    # The doubled and quadrupled ranks never borrow: the producers stay positive.
+    for key, mult in (("curve", 2), ("moai", 2), ("rush_gap", 2), ("rush_shot", 2), ("s4_gap", 2),
+                      ("walker_fire", 2), ("walk", 4), ("jump", 4), ("mix", 4), ("range", 4), ("node", 4),
+                      ("rain", 1)):
+        if values[key] - mult*cap <= 0:
+            raise ValueError(("Rank derived value reaches zero", key))
+    return values
+
+
+def rank_values(rank, rules=None):
+    """What the MSX derives from E111 = rank in fields 1-4 (one row of the audit table)."""
+    v = rules or rank_rules()
+    r = rank
+    core = v["core_step"] - (r >= v["core_slow"]) - (r >= v["core_fast"])
+    return {
+        "shoot": v["shoot"][r], "bursts": v["bursts"][r], "curve": v["curve"] - 2*r,
+        "moai": v["moai"] - 2*r, "rush_gap": v["rush_gap"] - 2*r, "rush_shot": v["rush_shot"] - 2*r,
+        "s4_gap": v["s4_gap"] - 2*r, "walk": v["walk"] - 4*r, "jump": v["jump"] - 4*r,
+        "mix": v["mix"] - 4*r, "range": v["range"] - 4*r, "node": v["node"] - 4*r,
+        "rain": v["rain"] - r, "walker_fire": v["walker_fire"] - 2*r, "rush_time": v["rush_time"][r],
+        "bolt_speed": min(v["bolt_base"] + 2*r, v["bolt_cap"]), "ring_speed": v["ring_base"] + 2*r,
+        "stone_speed": v["stone_base"] + r, "core_frames": core,
+        "core_vx": (v["core_speed"] - 0x20*(r + 1)) & 0xffff, "fighter_fires": r >= v["fighter_fire"],
+    }
+
+
+def scaled(sine, speed):
+    """p01:$6731: one sine sample times the speed, as the 8.8 component (x8/256)."""
+    return [s*speed*8 >> 8 for s in sine]
+
+
 def cart_y(msx_y):
     """MSX sprite rows to the VRC7 field: the ship's clamps 3..165 become 43..205."""
     return msx_y + 40

@@ -54,6 +54,7 @@ s5_reset:
 
 s5_tick:
  ; E111 is capped at fifteen. An equipped Forge setup can also enter midstage.
+ ; n1_base is the stage less one, less one per bonus field visited.
  lda shield
  cmp #1
  lda options
@@ -63,7 +64,7 @@ s5_tick:
  lda s5_bonus_rank
 @gear:
  clc
- adc room
+ adc n1_base
  cmp #16
  bcc @rank
  lda #15

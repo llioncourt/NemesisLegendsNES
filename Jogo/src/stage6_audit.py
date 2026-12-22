@@ -83,12 +83,9 @@ def verify_sixth(n8,L,end_bank):
     match(read(sixth,'s6_y',4),bytes(orig(pc)[0]+40 for pc in (0xa5a9,0xa5ae,0xa5a1,0xa5a6)),'squad heights')
     match(read(sixth,'s6_curve_gap',16),bytes(orig(0xa4a1)[0]-2*i for i in range(16)),'rank dependent pairs')
     match(read(sixth,'s6_shoot_gap',16),orig(u16(0x6b89),16),'first shot by rank')
-    for rank in range(5,16):
-        start=byte(sixth,'s6_rank_speed',rank)
-        speed=min(orig(0x6623)[0],orig(0x6621)[0]+2*rank)
-        expected=[v*speed*8//256 for v in orig(0x6853,64)]
-        lo=read(sixth,L['s6_speed_low']+start,64);hi=read(sixth,L['s6_speed_high']+start,64)
-        match([x+256*y for x,y in zip(lo,hi)],expected,'MSX hostile-shot velocity')
+    # The hostile-shot velocity of every rank is built by n1_velocity, which
+    # n1_rank_audit checks against the MSX sine and speed formula.
+    require(code(sixth,'s6_rank_init','s6_tick'),ins(0x20,'sixth_velocity'))
     groups=code(sixth,'s6_groups','s6_fighter')
     require(groups,bytes([0xc9,u16(0xa517),0xb0]),bytes([0x29,orig(0xa526)[0]]),
             bytes([0xa9,group&15]),bytes([0xa9,group>>4]),bytes([0xa9,orig(0xa563)[0]]),

@@ -52,13 +52,8 @@ def source():
             's6_phase_pose':s.block(op(0x8139,0x21,True),40),
             's6_aim':s.block(op(0x8219,0x21,True),32)+s.block(op(0x81fc,0x21,True),32),
             's6_fallback':[s.byte(0x8229),s.byte(0x820c)]}
-    # $661C..$6628 caps hostile shot speed before the fixed-point sine multiply.
-    factors=[min(op(0x6622,0xfe),op(0x6620,0xc6)+2*rank) for rank in range(5,16)]
-    speeds=list(dict.fromkeys(factors))
-    tables['s6_rank_speed']=[0]*5+[64*speeds.index(n) for n in factors]
-    vectors=[v*n*8//256 for n in speeds for v in s.block(0x6853,64)]
-    tables['s6_speed_low']=[v&255 for v in vectors]
-    tables['s6_speed_high']=[v>>8 for v in vectors]
+    # $661C..$6628 (hostile shot speed by E111) is built at run time by
+    # n1_velocity for every rank; see n1_formations.rank_rules.
     return row,s,g,c,tables,root,limbs,masks
 
 

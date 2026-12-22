@@ -125,11 +125,11 @@ def compile_stones(room, palette, row, rom, db):
     if rom[0x6caf:0x6cb3]!=bytes.fromhex('af dd 77 1b') or rom[0x6cda:0x6cde]!=bytes.fromhex('dd 36 1b 03'):
         raise ValueError('Growth collision flags in the MSX routine')
     duration, start = word(0xab8a), word(0x4499+2*6+4)
-    difficulty = 5
+    # Shot clocks, row sizes, the rain interval and the stone speed follow
+    # E111 at run time (n1_rank.asm, n1_speed.asm, n1_formations.rank_rules).
     constants = {"S2_TRACKER_INK":tracker_ink,"S2_START":start,"S2_DURATION":duration,"S2_GROW":raw(0xacb9),
                  "S2_STONE_X":raw(0xac41),"S2_WALLS":len(walls),"S2_ROWS":len(rows),
-                 "S2_SHOT_DELAY":raw(word(0x6b89)+difficulty),"S2_DIFFICULTY":difficulty,"S2_INTERVAL":raw(0xab98),"S2_SQUAD_TIME":raw(0xa4a1),
-                 "S2_BURST_TIME":raw(0xa47a),"S2_BURST_SIZE":raw(0xa4aa+difficulty),
+                 "S2_INTERVAL":raw(0xab98),"S2_BURST_TIME":raw(0xa47a),
                  "S2_CURVE_HOLD":raw(0xa848)+1}
     cycle_addr = word(0xa84a)
     cycle = [(raw(cycle_addr+i)-0x8c)//4 for i in range(raw(0xa847))]
@@ -138,10 +138,7 @@ def compile_stones(room, palette, row, rom, db):
               "s2_wall_y":[y+40 for y in rows],"s2_rain_x":[x for x,y in xy],"s2_rain_y":[y+40 for x,y in xy],
               "s2_curve_cycle":cycle,"s2_tracker_y":[raw(0xa4a6+i)+40 for i in range(4)],
               "s2_curve_y":[raw(0xa45f)+40,raw(0xa468)+40]}
-    # p03:$AD1E selects 0x40+difficulty as the speed for mature stones;
-    # p01:$6731 scales each sine component into an 8.8 velocity.
-    velocity=[v*(0x40+difficulty)*8>>8 for v in rom[0x2853:0x2893]]
-    tables.update(s2_speed_lo=[n&255 for n in velocity],s2_speed_hi=[n>>8 for n in velocity])
+    # p03:$AD1E: mature stones aim at $40+E111 (n1_stone_speed scales the sine).
     for name, values in tables.items():
         script += db(name,values)
     for i,pose in enumerate(poses):
@@ -150,7 +147,7 @@ def compile_stones(room, palette, row, rom, db):
         script += f"s2_shapes_{label}:\n db "+",".join(f"{op}s2_shape_{i}" for i in range(len(poses)))+"\n"
     meta = {"stage":2,"columns":room["width"],"sector_masks":schedule["sectors_32_columns"],
             "walls":dist,"wall_y_msx":rows,"storm_column":start,"storm_ticks":duration,
-            "tracker_ink":tracker_ink,"storm_spawn_xy_msx":xy,"difficulty":difficulty,"storm_interval_ticks":constants["S2_INTERVAL"]-difficulty,
-            "boss_column":word(0x6d98),"growth_ticks":constants["S2_GROW"],"ship_shot_delay_base":constants["S2_SHOT_DELAY"],
+            "tracker_ink":tracker_ink,"storm_spawn_xy_msx":xy,"storm_interval_base":constants["S2_INTERVAL"],
+            "boss_column":word(0x6d98),"growth_ticks":constants["S2_GROW"],
             "curve_cycle":cycle,"poses":[key for key,image in art],"tables":tables}
     return script, poses, meta
