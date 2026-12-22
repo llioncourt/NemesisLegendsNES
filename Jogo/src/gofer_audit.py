@@ -320,9 +320,7 @@ def verify_gear(rom,labels,words,selector):
     def tile(name):
         p=base+1024*deck[name//64]+16*(name%64)
         return rom[p:p+16]
-    if any(tile(0)):raise ValueError('Nonblank footer backdrop')
-    for code,expected in zip(table('gofer_button_names',8),forms,strict=True):
-        if tile(code)!=expected:raise ValueError('RC-764 equipment button pixels')
+    if any(tile(0)) or any(any(tile(n)) for n in range(192)):raise ValueError('Nonblank panel backdrop')
     # The panel spells each nameplate in the Gradius II letters of the fourth
     # page: the text reads back as the name, with one letter per stroke of
     # the original nameplate, and the page is the generated panel page.

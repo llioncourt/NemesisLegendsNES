@@ -53,15 +53,16 @@ lat_oldpad=$65a4
 lat_group=$65a6
 lat_hitset=$65a7
 lat_panel_row=$6100              ; 28 tiles of panel row 6 (page B, columns 2-29)
-lat_window_rows=$6130            ; seven bytes from lat_window_table
+lat_window_rows=$6130            ; eight bytes from lat_window_table
 lat_ext_latch=$6131
 lat_panel_latch=$6132
 lat_ext_y=$6133
 lat_ext_lo=$6134
 lat_wait_ext=$6135
 lat_wait_panel=$6136
-lat_ext_tiles=$6137              ; two bytes
+lat_ext_tiles=$613a              ; two bytes
 lat_ext_count=$6139
+lat_panel_lo=$6137               ; eighth byte of lat_window_table
 LAT_WAIT_EXT=3
 LAT_WAIT_PANEL=19
 GOFER_WAIT_EXT=1
@@ -446,9 +447,13 @@ lat_meter:
 ; Salamander fields, where the map itself fills the screen down to line 207.
 ; The first raster split ends that window; the second shows the panel.
 ; Per screen: window rows, VBlank latch to two lines before the first split
-; (237 - 8 * rows), latch from there to line 214 (41 + 8 * rows), page B row
-; below the window (* 8 and * 32), and the two waits into the horizontal
-; blank, measured in the I/O log (Salamander, vertical Salamander, Nemesis 3).
+; (237 - 8 * rows), latch from there to the panel split, page B row below
+; the window (* 8 and * 32), the two waits into the horizontal blank
+; (measured in the I/O log) and the panel's page B address. The Salamander
+; shows page B row 5 at lines 208-223 (the field's empty cell, then blank
+; patterns) and splits in line 215; the Nemesis 3, whose window ends at
+; 175, keeps rows 0-3 for the floor and splits in line 207 to rows 4-7.
+; Columns: Salamander, vertical Salamander, Nemesis 3.
 lat_window:
  ldx #2
  lda gofer_on
@@ -463,17 +468,18 @@ lat_window:
  inx
  inx
  iny
- cpy #7
+ cpy #8
  bne @value
  rts
 lat_window_table:
  db 21,26,22
  db 237-8*21,237-8*26,237-8*22
- db 41+8*21,41+8*26,41+8*22
- db 0,8*5,8*1
- db 0,32*5,32*1
+ db 41+8*21,41+8*26,256-31
+ db 0,8*5,0
+ db 0,32*5,0
  db LAT_WAIT_EXT,LAT_WAIT_EXT,GOFER_WAIT_EXT
  db LAT_WAIT_PANEL,LAT_WAIT_PANEL,GOFER_WAIT_PANEL
+ db $a0,$a0,$80
 
 ; Lives icon and two digits, as in Gradius II. X is kept.
 lat_panel_lives:
@@ -630,13 +636,13 @@ lat_column_strip:
  bne @cell
 ; Below the map window (page B rows 0-4, or 1-4 in the fourth chapter) the
 ; column repeats its last two rows, alternating, in their palettes: the
-; floor or ceiling of the field continues to line 207. Same queue as the
-; field; the NMI writes it with vertical mirroring.
+; floor or ceiling of the field continues to line 207. Row 5 (lines 208-215,
+; still with the field's patterns) gets the field's empty cell. Same queue
+; as the field; the NMI writes it with vertical mirroring.
 lat_floor_column:
- lda #26
+ lda #27
  sec
  sbc lat_window_rows
- beq @done
  sta lat_ext_count
  lda lat_ext_lo
  ora lat_tx
@@ -644,12 +650,17 @@ lat_floor_column:
  lda #$24
  sta lat_vaddr+1
 @row:
- lda lat_ext_count
+ lda lat_hdr+53                  ; page B row 5, the gap above the panel: empty cell
+ ldx lat_ext_count
+ dex
+ beq @cell
+ txa
  sec
  adc lat_window_rows
  and #1
  tax
  lda lat_ext_tiles,x
+@cell:
  jsr lat_emit
  lda lat_vaddr
  clc
@@ -1054,7 +1065,7 @@ lat_irq:
  jsr gofer_hud_banks
  jmp @origin
 @original:
- lda room_chr
+ lda #BLANK_PAGE
  sta $a000
  lda #COMMON_HUD
  sta $b010
@@ -1062,7 +1073,7 @@ lat_irq:
  lda #$20
  bit $2002
  sta $2006
- lda #$a0                        ; line 216: page B row 5, then the panel rows
+ lda lat_panel_lo                ; page B row 5 at line 216 (row 4 at 208)
  ldx lat_wait_panel
 @hold:
  dex

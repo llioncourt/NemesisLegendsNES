@@ -188,6 +188,11 @@ def compile_courses(atlas,storage):
         def packet(records):
             return add(b''.join(struct.pack('<BHH',kind,param,0) for kind,param in records)+b'\0')
         blank=int(f['mapped'][23,0])
+        # Page B row 5 shows this cell with band 10's patterns, then with the
+        # panel's blank pages (lat_floor_column, lat_irq).
+        # lat_floor_column puts this cell on page B row 4, shown under the
+        # panel's blank pages (lat_irq): it must be below the panel page.
+        if blank>=0xc0:raise ValueError(('RC-764 empty cell',stage,blank))
         head=bytes(regs[0])+f['palette']+struct.pack('<HHHHB',0,0,src.codes.shape[1],24,sb)
         head+=upper+dictionary+packet(paths)+add(src.loose or b'\0')
         head+=add(src.ground+b'\xff\xff')+add(src.mobiles+b'\xff\xff')+add(src.doors+b'\xff\xff')

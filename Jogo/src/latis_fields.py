@@ -220,6 +220,7 @@ def encode_field(f,atlas,storage):
     cx,cy=f.first_camera
     header=bytes(regs)+palette+struct.pack('<HHHHB',cx-x0,cy-y0,grid.shape[1],grid.shape[0],sb)
     header+=strip_table+block_table+add(paths+b'\0')+add(f.sectors)+b''.join(add(packet) for packet in f.lists)
+    if lookup[tiles[0]]>=0xc0 or any(tiles[0]):raise ValueError(('Salamander empty cell',f.stage))
     header+=struct.pack('<HBBB',f.checkpoint,f.threshold,lookup[tiles[0]],blocks)
     return add(header),dict(source=f,origin=(x0,y0),codes=codes,grid=grid,attributes=attrs,
                             sheet=sheet,palette=palette,regs=regs,blocks=blocks,

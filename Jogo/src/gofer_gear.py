@@ -151,7 +151,7 @@ def pack(atlas,storage,db,font_page):
     bank,base=storage.intern(b''.join(descriptors))
     w=source().win((1,4,5))
     out=f'GOFER_HUD_PAGE = {page}\nGOFER_LABEL_BANK = {bank}\nGOFER_LABEL_PTR = {base}\n'
-    out+=db('gofer_hud_deck',[page,*regs])
+    out+=db('gofer_hud_deck',[blank,blank,blank,panel])
     out+=f'BLANK_PAGE = {blank}\n'
     out+=db('gofer_button_names',[mapping[t] for t in forms])
     caps=w.raw(w.word(0x94cc)+1,64)
