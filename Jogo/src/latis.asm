@@ -77,6 +77,7 @@ lat_score_steps=$42c
 lat_score_dirty=$42d
 lat_score_tmp=$42e
 lat_score_n=$42f
+lat_extend=$430                  ; per pilot: the next 100 000 points for an extra life (BCD)
 LAT_WAIT_EXT=3
 LAT_WAIT_PANEL=19
 GOFER_WAIT_EXT=1
