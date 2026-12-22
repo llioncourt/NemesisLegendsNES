@@ -174,7 +174,12 @@ def verify_fourth(rom,labels,end_bank,report,output):
     if grid.shape!=(22,width):
         raise ValueError(('Different native map dimensions',grid.shape,width))
     tms=g.dibuja_mapa(g.caracteres_de_la_fase(source,4),grid.tolist())
-    ids,attrs,patterns,reference_palette=encode_background(tms)
+    from g2_fields import FIELDS, field_background
+    if 4 in FIELDS:
+        # Gradius II art standard (g2_fields.py): the same inking as the build.
+        ids,attrs,patterns,reference_palette=field_background(4,tms,g.PALETA)
+    else:
+        ids,attrs,patterns,reference_palette=encode_background(tms)
     if pal!=reference_palette:
         raise ValueError('Stage 4 field palette')
     native_tiles=tiles_nes(patterns)

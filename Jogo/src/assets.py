@@ -169,7 +169,12 @@ def first_nemesis():
             tiles,attributes,chr_bg,palette,walls=graphics
         else:
             image=graficos.dibuja_mapa(vram,grid)
-            tiles,attributes,chr_bg,palette=encode_background(image)
+            from g2_fields import FIELDS, field_background
+            if slot in FIELDS:
+                # Gradius II art standard (g2_fields.py), one field at a time.
+                tiles,attributes,chr_bg,palette=field_background(slot,image,graficos.PALETA)
+            else:
+                tiles,attributes,chr_bg,palette=encode_background(image)
             if slot==4:walls |= (ids>=0xba)&(ids<0xc6)
         columns = pack_columns(tiles,attributes,walls)
         if len(columns)!=width:
