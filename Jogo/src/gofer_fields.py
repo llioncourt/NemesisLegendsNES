@@ -8,6 +8,7 @@ from PIL import Image
 from assets import cartridge, encode_background
 from asset_nemesis3_terrain_motion import pixel_grid
 from extract_nemesis3_msx import Extractor, BANKS_6, BANKS_19, PAL, secret_entrances
+from gofer_style import STYLED, field_background
 
 
 @lru_cache(1)
@@ -124,6 +125,11 @@ def compile_courses(atlas,storage):
     for stage in range(1,12):
         f=course(stage)
         grid,attrs,sheet,palette=encode_background(f.image,max_tiles=None)
+        if stage in STYLED:
+            # Gradius II restyle (gofer_style). Its patterns are new in CHR,
+            # so it gets 90% of the direct conversion's tile count: the
+            # bands then take fewer free slots than before.
+            grid,attrs,sheet,palette=field_background(f,(int(grid.max())+1)*9//10)
         mapped=np.empty_like(grid,dtype=np.uint8)
         decks=[None]*12
         for band in range(12):
@@ -146,6 +152,30 @@ def compile_courses(atlas,storage):
         trans=np.zeros(int(field['grid'].max())+1,np.uint8)
         for name,raw in zip(ids,patterns):trans[name]=lut[raw]
         field['mapped'][rows]=trans[field['grid'][rows]]
+    for field in fields.values():
+        # Nametable rows 22-23 stay at tile 0 (the column writer stops at row
+        # 21), and their first line is drawn before the panel split with
+        # band 10's pages. Put a page whose tile 0 is blank in band 10's first
+        # register, or that tile shows as a dotted line above the panel.
+        regs=list(field['regs'][10])
+        def blank_zero(p):
+            return not any(atlas.pages[p][0])
+        k=next((i for i,p in enumerate(regs) if blank_zero(p)),None)
+        if k is not None:
+            order=[regs[k]]+[p for i,p in enumerate(regs) if i!=k]
+        elif len(set(regs))<4:
+            # A spare register (the band needs fewer than four pages) takes
+            # any page with a blank tile 0.
+            z=next(p for p in range(len(atlas.pages)) if blank_zero(p) and 0 not in atlas.free[p])
+            order=[z]+list(dict.fromkeys(regs))
+            order+=[order[1]]*(4-len(order))
+        else:
+            raise ValueError(('RC-764 band 10 has no blank tile 0',field['source'].number,regs))
+        atlas.free[order[0]].discard(0)
+        where=[order.index(p) for p in regs]
+        rows=field['mapped'][20:22]
+        rows[:]=np.asarray(where,np.int32)[rows//64]*64+rows%64
+        field['regs'][10]=order
     for f in fields.values():
         src=f['source'];stage=src.number;regs=f['regs']
         blocks,strips,sb,upper,dictionary=store_grid(f['mapped'],f['attributes'],src.walls,storage)
