@@ -59,6 +59,12 @@ lat_window_table:
 lat_meter:
  lda gofer_on
  bne @footer_attrs
+ lda score_bcd+2                 ; the next extra life of each pilot: the
+ jsr @next                       ; 100 000 points above the score of now
+ sta lat_extend
+ lda score_bcd+5
+ jsr @next
+ sta lat_extend+1
  lda #0
  sta lat_score_row               ; until the line is built, one blank tile
  inc lat_score_dirty
@@ -85,4 +91,15 @@ lat_meter:
  sta $2007
  dex
  bne @color
+ rts
+@next:                           ; A + 1 in BCD
+ clc
+ adc #1
+ tay
+ and #$0f
+ cmp #$0a
+ tya
+ bcc @done
+ adc #5
+@done:
  rts

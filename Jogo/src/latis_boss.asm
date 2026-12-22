@@ -288,7 +288,7 @@ lat_part_position:
  sbc #0
  bne @outside
  lda lat_last_x
- cmp #168
+ cmp lat_draw_limit              ; the window's bottom (168, or 208 in vertical fields)
  bcs @outside
  sta obj_y
  clc

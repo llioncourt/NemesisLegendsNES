@@ -32,6 +32,7 @@ lat_score_tick:
  bne @step
 @counted:
  jsr lat_record
+ jsr lat_extend_check
  inc lat_score_dirty
 @next:
  dex
@@ -115,6 +116,37 @@ lat_record:
 @done:
  pla
  tax
+ rts
+
+; Pilot X (kept): the MSX extra life (p00:5970-59C7): the next one is 100 000
+; points above the last (p00:5988 adds $10 to the score's 10 000 byte), up
+; to 99 lives. lat_extend is that 100 000 in BCD, byte 2 of the score.
+lat_extend_check:
+ jsr lat_score_at
+ lda score_bcd+2,y
+ cmp lat_extend,x
+ bcc @done
+ lda lat_extend,x
+ clc
+ adc #1
+ sta lat_score_tmp
+ and #$0f
+ cmp #$0a
+ lda lat_score_tmp
+ bcc @store
+ adc #5
+@store:
+ sta lat_extend,x
+ lda lat_lives,x
+ cmp #99
+ bcs @done
+ inc lat_lives,x
+ txa
+ pha
+ jsr lat_panel_build             ; the lives on row 6
+ pla
+ tax
+@done:
  rts
 
 ; Row 7 columns 5-29 for gofer_hud_upload: the first pilot's score and
