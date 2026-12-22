@@ -139,7 +139,9 @@ def main_ticks(args):
         first = next((i for i in range(n) if old[i] != published[i]), None)
         result = dict(tag=tag, reference=sha[ref], rom=sha[new], updates_compared=n, first_update_difference=first,
                       updates_different=[i for i in range(n) if old[i] != published[i]][:200],
-                      lost_reference=len(cached['lost']), lost_new=len(lost))
+                      lost_reference=len(cached['lost']), lost_new=len(lost),
+                      lost_only_reference=sorted(set(cached['lost'])-set(lost))[:100],
+                      lost_only_new=sorted(set(lost)-set(cached['lost']))[:100])
         (newdir / (tag + '.ticks.json')).write_text(json.dumps(result))
         print(json.dumps({k: result[k] for k in ('tag', 'updates_compared', 'first_update_difference', 'lost_reference', 'lost_new')}), flush=True)
 
