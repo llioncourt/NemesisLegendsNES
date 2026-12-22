@@ -9,7 +9,6 @@ gofer_levels=$63c0
 gofer_last_life=$63c8
 gofer_hud_pending=$6120
 gofer_footer_regs=$6121
-gofer_hud_buttons=$6130
 gofer_hud_text=$6140
 
 gofer_restore_gear:

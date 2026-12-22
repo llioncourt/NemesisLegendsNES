@@ -53,13 +53,15 @@ lat_oldpad=$65a4
 lat_group=$65a6
 lat_hitset=$65a7
 lat_panel_row=$6100              ; 28 tiles of panel row 6 (page B, columns 2-29)
-lat_window_rows=$611c
-lat_ext_latch=$611d
-lat_panel_latch=$611e
-lat_ext_y=$611f
-lat_ext_lo=$6152
-lat_wait_ext=$6153
-lat_wait_panel=$6154
+lat_window_rows=$6130            ; seven bytes from lat_window_table
+lat_ext_latch=$6131
+lat_panel_latch=$6132
+lat_ext_y=$6133
+lat_ext_lo=$6134
+lat_wait_ext=$6135
+lat_wait_panel=$6136
+lat_ext_tiles=$6137              ; two bytes
+lat_ext_count=$6139
 LAT_WAIT_EXT=4
 LAT_WAIT_PANEL=19
 GOFER_WAIT_EXT=1
@@ -375,15 +377,16 @@ lat_prime:
  sta lat_attrs,x
  dex
  bpl @attrs
- jsr lat_origin
+ lda #$80                        ; vertical mirroring: $24xx reaches page B
+ sta $e000
  lda #0
  sta lat_row
 @preload:
- jsr lat_row_strip
- jsr lat_next_yrow
+ lda lat_row                     ; column by column: each one draws the floor below
+ jsr lat_column_at
  inc lat_row
  lda lat_row
- cmp lat_window_rows
+ cmp #32
  bcc @preload
  lda #0
  sta lat_off
@@ -447,45 +450,35 @@ lat_meter:
 ; Rows drawn from the map: the MSX window (21 or 22), or 26 in the vertical
 ; Salamander fields, where the map itself fills the screen down to line 207.
 ; The first raster split ends that window; the second shows the panel.
+; Per screen: window rows, VBlank latch to two lines before the first split
+; (237 - 8 * rows), latch from there to line 214 (41 + 8 * rows), page B row
+; below the window (* 8 and * 32), and the two waits into the horizontal
+; blank, measured in the I/O log (Salamander, vertical Salamander, Nemesis 3).
 lat_window:
- lda lat_field_rows
- ldx axis
- beq @rows
- lda #26
-@rows:
- sta lat_window_rows
- asl a
- asl a
- asl a
- sta lat_ext_latch              ; 8 * rows, first line below the window
- clc
- adc #41
- sta lat_panel_latch            ; the panel split, measured to come in line 215
- lda lat_ext_latch
- eor #$ff
- clc
- adc #238
- sta lat_ext_latch              ; 237 - 8 * rows: two lines before the first split
- ldx #LAT_WAIT_EXT
- ldy #LAT_WAIT_PANEL
+ ldx #2
  lda gofer_on
- beq @waits
- ldx #GOFER_WAIT_EXT
- ldy #GOFER_WAIT_PANEL
-@waits:
- stx lat_wait_ext
- sty lat_wait_panel
- lda lat_window_rows
- sec
- sbc #21
- asl a
- asl a
- asl a
- sta lat_ext_y                  ; page B row of line 8 * rows
- asl a
- asl a
- sta lat_ext_lo
+ bne @copy
+ ldx axis
+@copy:
+ ldy #0
+@value:
+ lda lat_window_table,x
+ sta lat_window_rows,y
+ inx
+ inx
+ inx
+ iny
+ cpy #7
+ bne @value
  rts
+lat_window_table:
+ db 21,26,22
+ db 237-8*21,237-8*26,237-8*22
+ db 41+8*21,41+8*26,41+8*22
+ db 0,8*5,8*1
+ db 0,32*5,32*1
+ db LAT_WAIT_EXT,LAT_WAIT_EXT,GOFER_WAIT_EXT
+ db LAT_WAIT_PANEL,LAT_WAIT_PANEL,GOFER_WAIT_PANEL
 
 ; Lives icon and two digits, as in Gradius II. X is kept.
 lat_panel_lives:
@@ -609,15 +602,98 @@ lat_row_strip:
  sta lat_tx
  rts
 
+; A = columns right of the camera origin.
+lat_column_at:
+ sta lat_scratch
+ jsr lat_origin
+ lda lat_gx
+ clc
+ adc lat_scratch
+ sta lat_gx
+ bcc @screen
+ inc lat_gx+1
+@screen:
+ lda lat_tx
+ clc
+ adc lat_scratch
+ and #31
+ sta lat_tx
 lat_column_strip:
  lda lat_window_rows
  sta lat_dim
 @cell:
  jsr lat_sample
  jsr lat_paint
+ ldx lat_dim
+ cpx #3
+ bcs @down
+ lda lat_tile
+ sta lat_ext_tiles-1,x           ; the window's last two rows
+@down:
  jsr lat_next_yrow
  dec lat_dim
  bne @cell
+; Below the map window (page B rows 0-4, or 1-4 in the fourth chapter) the
+; column repeats its last two rows, alternating, in their palettes: the
+; floor or ceiling of the field continues to line 207. Same queue as the
+; field; the NMI writes it with vertical mirroring.
+lat_floor_column:
+ lda #26
+ sec
+ sbc lat_window_rows
+ beq @done
+ sta lat_ext_count
+ lda lat_ext_lo
+ ora lat_tx
+ sta lat_vaddr
+ lda #$24
+ sta lat_vaddr+1
+@row:
+ lda lat_ext_count
+ sec
+ adc lat_window_rows
+ and #1
+ tax
+ lda lat_ext_tiles,x
+ jsr lat_emit
+ lda lat_vaddr
+ clc
+ adc #32
+ sta lat_vaddr
+ dec lat_ext_count
+ bne @row
+ ldy lat_aloc
+ lda lat_attrs,y
+ ldx lat_q
+ beq @top
+ lsr a
+ lsr a
+ lsr a
+ lsr a
+@top:
+ and #$0f
+ sta lat_ext_count
+ asl a
+ asl a
+ asl a
+ asl a
+ ora lat_ext_count
+ pha
+ tya
+ and #7
+ ora #$c0
+ sta lat_vaddr
+ lda #$27
+ sta lat_vaddr+1
+ pla
+ jsr lat_emit                    ; rows 0-3
+ lda lat_vaddr
+ ora #8
+ sta lat_vaddr
+ lda lat_ext_count
+ ora #$f0
+ jmp lat_emit                    ; row 4, and the panel palette on rows 6-7
+@done:
  rts
 
 lat_sample:
@@ -858,7 +934,7 @@ lat_nmi:
  sta gofer_irq_step              ; the next interrupt ends the map window
  jsr gofer_hud_upload
 @mirroring:
- lda #$82
+ lda #$80                        ; vertical: field at $2000, floor at $2400
 @set_mirror:
  sta $e000
  lda #$a0
@@ -1085,20 +1161,8 @@ lat_move_view:
  lda lat_px
  and #31
  sta lat_px
- jsr lat_origin
- clc
- lda lat_gx
- adc #31
- sta lat_gx
- bcc @rcol
- inc lat_gx+1
-@rcol:
- lda lat_tx
- clc
- adc #31
- and #31
- sta lat_tx
- jmp lat_column_strip
+ lda #31
+ jmp lat_column_at
 @left:
  lda lat_x
  bne @lx
