@@ -13,7 +13,7 @@ Medido no build, campo `prg_space` de `Jogo/build/verificacao.json` (novo, ver a
 | Banco 42 (Silicon Forge), código livre antes do rabo | 5 | 517 | 512 |
 | Banco 4 (kernel de voo em $A000) | 91 | 91 (não mexido, ver abaixo) | 256 |
 | Banco 36 (kernel do Salamander e do Nemesis 3) | 452 | 452 (trabalho do coordenador, CP0032) | 512 |
-| CHR, páginas de 1 KiB livres | 0 | ver "CHR" | 16 |
+| CHR, páginas de 1 KiB livres | 0 | 2 (29 e 65), na branch `vrc7/espaco-chr` | 16 |
 
 Os dados livres ficam em três blocos grandes (bancos 32 e 33 inteiros, 5 760 bytes do banco 34 antes do código auxiliar do Nemesis 3) e no rabo do banco 31.
 
@@ -70,4 +70,44 @@ Teste rápido (`ares_smoke`) passa nas quatro salas. Evidência (privada): `/hom
 
 - Banco 4: o coordenador pediu para não mexer enquanto o agente das formações reescreve o banco.
 - Banco 36: está com o coordenador (CP0032 tirou as tabelas de movimento da nave).
-- CHR: ver a seção seguinte.
+- CHR: ver a seção seguinte. A meta de 16 páginas não foi atingida.
+
+## CHR
+
+### Medição (build da `vrc7/espaco` sobre a CP0039)
+
+O CHR tem 16 384 células de 8x8 e 11 885 padrões diferentes (634 células em branco). Mapa das páginas por quem as cria (linha do `build.py` ou módulo):
+
+| Páginas | Conteúdo |
+|---|---|
+| 0-23 | Apresentação da V5 |
+| 24-31, 64-71, 72-75 | Jogos de sprites das fases 5, 7 e 8 do Nemesis |
+| 32-39 | Folhas da nave (horizontal 32-35, vertical 36-39) |
+| 40-63 | Efeitos de chefe, pilotos ampliados, folhas do Nemesis 2, chefe do planeta 7 |
+| 76-138 | Cenários do Nemesis e do Nemesis 2 (63 páginas) |
+| 139-166 | Céus dos planetas, núcleos e nave-mãe do Nemesis 2 |
+| 167-211 | Dissolução da fortaleza nas fases 7 e 8 (45 páginas, 8 passos por fase) |
+| 212-216, 242, 250-252, 253-255 | Final do Nemesis, fonte do menu, pausa, campos extras, chefe da fábrica |
+| 217-241 | Briefings do Nemesis 2 (25 páginas) |
+| 243-249 | Big Core |
+
+O atlas das histórias (cinema do Nemesis 2, Salamander e Nemesis 3, `cinema.PatternPages`) começa com 4 714 células livres espalhadas e recebe mais 940 células não usadas dos cenários. Consumo, na ordem do build: cinema do Nemesis 2 1 598; atores do Salamander 342; campos do Salamander ~574; arenas 417; filmes do Salamander 591; fontes das legendas do Nemesis 3 334; atores 116; equipamento 79; campos do Nemesis 3 1 504; arte final 6; legendas 27; estrelas 12; cartas de chefe 54. Termina com 0 células livres. As imagens da abertura, do epílogo e as cartas de chefe do Nemesis 3 (`gofer_tiles.NativePictures`) são aproximações que escolhem, no CHR inteiro, o tile mais parecido com cada tile do MSX e só alocam tiles exatos com o que sobra (hoje 0 a 54): qualquer mudança de arte em qualquer capítulo muda essas imagens.
+
+Repetição: 699 alocações do atlas repetem um padrão que já existia (cinema do Nemesis 2 451, campos do Nemesis 3 78, atores do Salamander 73, legendas 63). No conteúdo fixo há 3 785 cópias: cenários 791, briefings 369, folhas de objeto do Nemesis 2 292, Big Core 191, fase 7 180, nave-mãe 179, pausa 174 (três cópias do painel com PAUSE em lugares diferentes), núcleos 172.
+
+Experimentos com o alocador do atlas (repetindo as 65 alocações do cinema fora do build): busca com feixe de 128 em vez de 32 ganha 46 células; reservar antes um baralho comum com os padrões repetidos entre cenas piora (de 3 116 para 2 904 a 3 030 células livres).
+
+### O que foi feito (branch `vrc7/espaco-chr`)
+
+Os jogos de sprites das fases 5, 7 e 8 são cópias da folha da nave: a primeira e a quarta página já eram mapeadas para as páginas 32 e 35, e as células próprias da fase iam para os livres das páginas 33 (10 pares) e 34 (21 pares). `pack_actors` ganhou `prefer=`: o segundo jogo da fase 5 (19 pares próprios mais 2 carregados) e o primeiro da fase 7 (14 pares) passam a usar só a terceira página, e a segunda fica igual à 33. O build mapeia essas páginas para a 33 (mesmo caminho de `obj_page_map` das bordas), deixa as páginas físicas 29 e 65 vazias e fora do atlas e as lista em `chr_free_pages` do `verificacao.json`. Os outros jogos não cabem numa página só (fase 5 primeiro jogo 31 pares, fase 7 segundo 25, fase 8 22) e as janelas do Nemesis 2 já estão concentradas.
+
+Prova: auditorias do build passam; nas salas 0:4 e 0:6 (fases 5 e 7), os 3 210 e 3 230 quadros do smoke são idênticos à ROM anterior, imagem e áudio. Efeito colateral: duas imagens aproximadas do Nemesis 3 perdem tiles que pegavam emprestado dessas páginas. Sobre a CP0041: carta de chefe 1, de 890 para 900 índices de pixel diferentes do original do MSX; imagem 14 da história, de 858 para 861 (cada imagem tem uns 45 000 pixels). Fora isso, o CHR só muda nas páginas 29, 30, 65 e 66, e os dados de PRG só nas tabelas de sprites das fases 5 e 7 e no mapa de páginas. Por isso a mudança está numa branch separada, para decisão.
+
+### O que falta para 16 páginas
+
+Liberar mais exige mudar a estrutura, não só a ordem:
+
+- Cenários do Nemesis e do Nemesis 2 (63 páginas, 791 cópias): uma página de terreno comum por capítulo, com os tiles repetidos entre fases, e as colunas de cada sala renumeradas.
+- Dissolução da fortaleza (45 páginas): cada passo precisa das 3 páginas inteiras porque o mapa da tela usa os índices do cenário; renumerar o mapa na hora da dissolução deixaria 2 páginas por passo (até 16 páginas), com escrita do mapa durante o efeito.
+- Briefings (25 páginas): reaproveitar a folha de outra cena quando os tiles estão contidos nela (as 4 páginas de cada estado são consecutivas).
+- As imagens aproximadas do Nemesis 3 dependem de todo o CHR; se o dono quiser que fiquem iguais enquanto a arte muda, elas precisam de páginas próprias.
