@@ -5,7 +5,8 @@ duration of token t, $C100+t the pitch and, for four-byte SCC+ events,
 $C200+t and $C300+t the instrument/level and noise bytes. A lane is a byte
 stream of tokens 1..254, $FF followed by one literal event, or $00 followed
 by a control word (end/loop, phrase call $4000-$5FFF, return $0100).
-$C000 itself holds the literal stride (1 + event width).
+$C000 itself holds the literal stride (1 + event width), $C0FF (the duration
+of token $FF) is 0 and $C100 is $80 in four-page banks, 0 in two-page banks.
 """
 from collections import Counter
 import struct
@@ -177,7 +178,8 @@ def store_scores(storage, lanes, width, capacity=5120):
         for event, number in tokens.items():
             for k, value in enumerate(event):
                 image[256*k+number] = value
-        image[0] = 1+width
+        image[0] = 1+width                # literal stride; token 255 keeps duration 0
+        image[0x100] = 0x80 if width == 4 else 0
         payloads = []
         for j in group:
             sections, phrases = factored[j]
@@ -198,8 +200,8 @@ def store_scores(storage, lanes, width, capacity=5120):
 def read_lane(read, bank, address, width, length=None):
     """Decode a token lane from a cartridge reader: read(bank, address, count)."""
     table = read(bank, 0xc000, 256*TABLE_PAGES[width])
-    if table[0] != 1+width:
-        raise ValueError(('Score token bank', bank, table[0]))
+    if table[0] != 1+width or table[0xff] or table[0x100] != (0x80 if width == 4 else 0):
+        raise ValueError(('Score token bank', bank, table[0], table[0xff], table[0x100]))
     blob = read(bank, address, length if length else 0xe000-address)
     return decode_lane(blob, address, width, table)
 

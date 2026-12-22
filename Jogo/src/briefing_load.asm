@@ -156,10 +156,10 @@ brief_transfer:
  rts
 
 ; Copy an event into RAM before restoring the $C000 window for the sequencer.
-; A score bank keeps its token table at $C000: duration, pitch and, for the
-; SCC+ arrangements, instrument and noise pages (score_phrases.py). Tokens
-; $01-$FE read the table, $FF precedes a literal event, $00 a control word.
-; Two-byte banks leave lane bytes under $C200/$C300; only SCC+ songs use them.
+; A score bank keeps its token table at $C000 (score_phrases.py): duration,
+; pitch and, for the SCC+ arrangements, instrument and noise pages. Tokens
+; $01-$FE read the table, $FF (duration 0) precedes a literal event and $00 a
+; control word. $C100 is $80 in four-page banks; $C000 is the literal stride.
 fm_read_event:
  lda fm_lowpos,x
  sta brief_ptr
@@ -170,34 +170,40 @@ fm_read_event:
  ldy #0
  lda (brief_ptr),y
  beq @loop
- cmp #$ff
- beq @literal
  tay
  lda $c000,y
+ beq @literal
  sta fm_event
  lda $c100,y
  sta fm_pitch
+ bit $c100
+ bpl @token
  lda $c200,y
  sta kgc_patch
  lda $c300,y
  sta kgc_noise
- lda #1
- bne @stride
+@token:
+ inc fm_lowpos,x
+ bne @return
+ inc fm_highpos,x
+ bne @return
 @literal:
- iny
+ ldy #1
  lda (brief_ptr),y
  sta fm_event
  iny
  lda (brief_ptr),y
  sta fm_pitch
+ bit $c100
+ bpl @stride
  iny
  lda (brief_ptr),y
  sta kgc_patch
  iny
  lda (brief_ptr),y
  sta kgc_noise
- lda $c000                ; literal stride of this bank: 1 + event width
 @stride:
+ lda $c000
  clc
  adc fm_lowpos,x
  sta fm_lowpos,x
