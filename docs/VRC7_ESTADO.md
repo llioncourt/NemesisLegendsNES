@@ -15,6 +15,10 @@ Desde 16/12/2026 o projeto segue a ROM VRC7 do Codex (mapper 85, EverDrive N8 or
 | CP0032 | `42d46fc` | `f8de786e…` | Passos da nave calculados por eixo (duas rampas de 32 entradas no lugar de quatro tabelas de 128): o banco 36 passa de 12 para 452 bytes livres, com o movimento idêntico |
 | CP0033 | `44fd1dd` | `80fa5c69…` | Campo 1 do Salamander no padrão Gradius II: rocha com luz rosa-clara no meio de cada célula, corpo salmão e borda vermelho-escura, rachaduras do MSX mantidas (aprovado pelo dono; detalhes em `docs/vrc7/arte-sal.md`) |
 | CP0034 | `5c9e52c` | `ccc182c5…` | Fases 2 e 4 do Nemesis: as naves que seguem a altura da nave ficam na rampa azul 20/22/02, a formação antes do Big Core, os cinco canhões do vulcão e os tiros vão para as rampas P1 e P0 do Gradius II (aprovado pelo dono; detalhes em `docs/vrc7/arte-n1n2.md`) |
+| CP0035 | `e3f63f4` | `44bffe35…` | Fases 3, 5, 7 e 8 do Nemesis: inimigos do MSX no padrão Gradius II (aprovado pelo dono) |
+| CP0036 | `3703235` | `893cbe46…` | Nemesis 2: inimigos do MSX dos sete planetas e do mundo natal no azul de três tons do Gradius II (aprovado pelo dono) |
+| CP0037 | `8efe87a` | `f4918650…` | Campo 3 do Salamander: luz nas dobras das paredes de carne e contorno vermelho (aprovado pelo dono) |
+| CP0038 | `8ae9c40` | `cc2a98c2…` | Campo 1 do Nemesis 3: sóis laranja com redemoinhos vermelhos, luz no centro e coroa de chamas (aprovado pelo dono). A faixa 10 passa a começar numa página com tile 0 vazio em todos os campos: some a linha pontilhada logo acima do painel, que existia no campo 6 desde a CP0030 |
 
 ## Como compilar fora do Windows
 
