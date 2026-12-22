@@ -59,6 +59,15 @@ lat_window_table:
 lat_meter:
  lda gofer_on
  bne @footer_attrs
+ lda lat_stage                   ; the first field starts the MSX gauge
+ cmp #1
+ bne @gauge
+ lda #0
+ sta lat_main
+ sta lat_main+1
+ sta lat_box
+ sta lat_box+1
+@gauge:
  lda score_bcd+2                 ; the next extra life of each pilot: the
  jsr @next                       ; 100 000 points above the score of now
  sta lat_extend

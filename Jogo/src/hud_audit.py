@@ -122,6 +122,21 @@ def verify_opening(rom, labels, end_bank, out):
     points=list(struct.unpack("<4H",read(36,"lat_points",8)))
     if points!=expected or expected!=[1,5,100,500]:
         raise ValueError(("Salamander points differ from the MSX",points,expected))
+    # Salamander gauge rules (LATIS_ARMS_BANK), read back against the MSX: the
+    # speed box full at 7 (p02:897D cp 7), F.FIELD 10 hits (p02:8A9B ld
+    # (iy+22h),10), options 4 with one pilot and 3 with two (p02:8A57 ld c,3;
+    # 8A60 inc c), NORMAL 1, RIPPLE 2 (p02:89B3, 8A06 ld (iy+40h),n), LASER 3
+    # (table p02:8A4A + level 1), and one level for boxes 2-5 with IY+10 at 0
+    # (table p02:8AF6 + box).
+    def msx2(address,size=1):
+        return msx[2*8192+(address&8191):2*8192+(address&8191)+size]
+    if msx2(0x897d,2)!=bytes([0xfe,7]) or msx2(0x8a9b,4)!=bytes([0xfd,0x36,0x22,10]) or msx2(0x8a57,2)!=bytes([0x0e,3]) or msx2(0x8a60)!=bytes([0x0c]):
+        raise ValueError("MSX gauge rule bytes moved")
+    if msx2(0x89b3,4)!=bytes([0xfd,0x36,0x40,1]) or msx2(0x8a06,4)!=bytes([0xfd,0x36,0x40,2]) or msx2(0x8af8,4)!=bytes([1,1,1,1]):
+        raise ValueError("MSX main weapon or level table bytes moved")
+    rules=list(read(33,"lat_arms_rules",7))
+    if rules!=[7,10,3+1,3,1,2,msx2(0x8a4b)[0]]:
+        raise ValueError(("Salamander gauge rules differ from the MSX",rules))
     builder=read(end_bank+1,"build_meter",labels["hud_bcd"]-labels["build_meter"])
     blink=bytes.fromhex("a555f005ad84072908")
     if not builder.startswith(blink) or bytes.fromhex("bd")+struct.pack("<H",labels["hud_slot_tiles"]) not in builder:

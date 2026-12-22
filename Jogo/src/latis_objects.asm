@@ -266,6 +266,7 @@ lat_hit_pilot:
  lda #0
  sta lat_pspeed,x
  sta lat_pweapon,x
+ sta lat_main,x                  ; the MSX new ship's gauge (lat_arms_reset)
  sta lat_fused
  lda #64
  sta lat_shipx,x
@@ -299,7 +300,7 @@ lat_fire:
  rts
 @ready:
  lda lat_pad,x
- and #$c0
+ and #$40                        ; B fires; A activates the gauge box
  beq @done
  ldy #0
 @available:

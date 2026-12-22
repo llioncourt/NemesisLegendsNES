@@ -78,6 +78,13 @@ lat_score_dirty=$42d
 lat_score_tmp=$42e
 lat_score_n=$42f
 lat_extend=$430                  ; per pilot: the next 100 000 points for an extra life (BCD)
+lat_box=$432                     ; per pilot: the chosen gauge box (MSX IY+11), 0 or 1-7
+lat_level=$432                   ; lat_level + 2 * box + pilot: the box's level (IY+12-18)
+lat_sub=$442                     ; per pilot: the panel weapon (IY+41)
+lat_opts=$444                    ; per pilot: options (IY+30)
+lat_main=$446                    ; per pilot: the main weapon (IY+40), 0 to reset
+lat_arms_box=$448
+lat_arms_x=$449
 LAT_WAIT_EXT=3
 LAT_WAIT_PANEL=19
 GOFER_WAIT_EXT=1
@@ -1195,6 +1202,9 @@ lat_frame:
  lda #LATE_SCORE_BANK            ; points of this frame into the score
  sta $9000
  jsr lat_score_tick
+ lda #LATIS_ARMS_BANK            ; the gauge of the MSX
+ sta $9000
+ jsr lat_arms_tick
  lda #1
  sta ready
  jmp lat_frame

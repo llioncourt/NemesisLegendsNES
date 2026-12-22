@@ -604,12 +604,14 @@ lat_collect:
  adc #6
  cmp #16
  bcs @next
- lda lat_pspeed,y
- cmp #7
- bcs @clear
+ lda lat_box,y                   ; p02:97EB: the next box, 1-7
  clc
  adc #1
- sta lat_pspeed,y
+ cmp #8
+ bcc @box
+ lda #1
+@box:
+ sta lat_box,y
 @clear:
  inc fx_request+SND_07
  lda #0
