@@ -42,9 +42,8 @@ def verify(rom,prg,table,labels,chr_start,rooms,poses,evidence,report,end_bank,t
         original=json.loads((BASE/"BaseMSX/AssetsROM"/(reference["msx_score"]+".json")).read_bytes())
         for voice in original["channels"]:
             i=song*8+voice["channel"];addr=los[i]+256*his[i];origin=addr
-            from score_phrases import decode_lane
-            material=prg(banks[i],addr,0xe000-addr)
-            events,back=decode_lane(material,addr,2)
+            from score_phrases import read_lane
+            events,back=read_lane(prg,banks[i],addr,2)
             values=b''.join(bytes([v])*n for n,v in events)
             ticks=len(values)
             expected=bytearray([255])*voice['ticks']

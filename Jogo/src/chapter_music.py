@@ -1,7 +1,7 @@
 """Compile the three PSG and five SCC score lanes for native APU/VRC7 playback."""
 from hashlib import sha256
 import json
-from score_phrases import store_lane
+from score_phrases import store_scores
 from assets import BASE, cartridge, catalogue
 from score import timeline
 
@@ -39,10 +39,7 @@ def chapter_music(storage, db, requests, kgc_ids):
                 if raw[off:off+len(command)]!=command:raise ValueError(("Music event",number,lane,pc))
             seq,loop=timeline(voice)
             key=bytes(seq),loop
-            if key not in stored:
-                bank,addr,_=store_lane(storage,seq,loop,2)
-                stored[key]=bank,addr
-            refs.append(stored[key])
+            refs.append(('lane',stored.setdefault(key,len(stored))))
             note_count+=len(voice["notes"])
         report.append({"request":number,"msx_score":a["id"],"source_header_offset":start,
                        "voices":list(voices),"notes":note_count})
@@ -66,10 +63,11 @@ def chapter_music(storage, db, requests, kgc_ids):
                 pos=bank*8192+(pc&8191);cmd=bytes.fromhex(op)
                 if latis_raw[pos:pos+len(cmd)]!=cmd:raise ValueError(("Salamander driver",pc))
             seq,loop=timeline(lanes[ch]);key=bytes(seq),loop
-            if key not in stored:
-                bank,addr,_=store_lane(storage,seq,loop,2);stored[key]=bank,addr
-            refs.append(stored[key])
+            refs.append(('lane',stored.setdefault(key,len(stored))))
         late_tracks.append({"request":request,"msx_score":a["id"],"voices":sorted(lanes)})
+    # Two-byte lanes of Nemesis 2 and Salamander, each stored once, in token banks.
+    placed=store_scores(storage,list(stored),2)
+    refs=[placed[r[1]][:2] if r and r[0]=='lane' else r for r in refs]
     freqs=[440*2**((n-69)/12) for n in range(128)]
     blocks=[min(7,max(0,n//12-1)) for n in range(128)]
     numbers=[min(511,round(f*2**(19-b)/(3579545/72))) for f,b in zip(freqs,blocks)]

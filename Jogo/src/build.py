@@ -120,6 +120,14 @@ class BankData:
         self.pages[bank].extend(data)
         return 5+bank,0xc000+pos
 
+    def fresh(self, material):
+        """Open a new window with material at $C000 (score banks keep their token tables there)."""
+        index=len(self.pages)
+        if index>=30 or len(material)>data_capacity(index):
+            raise ValueError(("VRC7 PRG storage exhausted",len(material),index))
+        self.pages.append(bytearray(material))
+        return 5+index,0xc000
+
     def intern(self, material):
         """Share an immutable record or a substring of an earlier immutable record."""
         blob=bytes(material)

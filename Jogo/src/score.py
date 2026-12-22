@@ -111,8 +111,13 @@ def assemble_score(rooms, data, db):
             ("track_bank",[b for b,a in tracks]),("track_lo",[a&255 for b,a in tracks]),
             ("track_hi",[a>>8 for b,a in tracks])):
         data_inc+=db(name,values)
-    for voice,divider in (("pulse",16),("triangle",32)):
-        periods=[min(2047,max(8,round(1789773/(divider*440*2**((n-69)/12)))-1)) for n in range(128)]
-        data_inc+=db(voice+"_lo",[t&255 for t in periods])+db(voice+"_hi",[t>>8 for t in periods])
+    def periods(divider,count):
+        return [min(2047,max(8,round(1789773/(divider*440*2**((n-69)/12)))-1)) for n in range(count)]
+    # The triangle steps at half the pulse rate: its period for note n is the
+    # pulse period of note n+12. One pulse table of 140 notes serves both.
+    pulse=periods(16,140)
+    if periods(32,128)!=pulse[12:]:raise ValueError("Triangle periods are not the pulse table an octave up")
+    data_inc+=db("pulse_lo",[t&255 for t in pulse])+db("pulse_hi",[t>>8 for t in pulse])
+    data_inc+="triangle_lo = pulse_lo+12\ntriangle_hi = pulse_hi+12\n"
     data_inc+=db("ending_track",[ids.index(k) for k in ending_ids])
     return data_inc,reused,ids, music_ids

@@ -53,8 +53,8 @@ def packed(lane,number,request=None):
 
 
 def compile_scores(storage,refs,requests):
-    from score_phrases import store_lane
-    report=[]
+    from score_phrases import store_scores
+    report=[];streams=[];slots=[]
     for request in requests:
         chans=song(request)
         if not chans:raise ValueError(("Empty KGC score",hex(request)))
@@ -65,10 +65,14 @@ def compile_scores(storage,refs,requests):
                 continue
             voice=chans[n]
             seq,loop=packed(voice,n,request)
-            b,address,payload=store_lane(storage,seq,loop,4)
-            refs.append((b,address))
+            slots.append((len(refs),len(report),len(lanes)))
+            refs.append(None);streams.append((seq,loop))
             lanes.append(dict(lane=n,stream_cpu=voice.address,ticks=voice.ticks,loop_tick=voice.loop,
-                              bank=b,address=address,length=len(payload),expanded_bytes=len(seq)+3,
-                              native_sha256=sha256(payload).hexdigest()))
+                              expanded_bytes=len(seq)+3))
         report.append(dict(source_sha256=DIGEST,request=request,header=word(0x4e01+2*request),lanes=lanes))
+    # All SCC+ lanes share four-page token banks (score_phrases.store_scores).
+    for (ref,track,lane),(b,address,payload) in zip(slots,store_scores(storage,streams,4)):
+        refs[ref]=(b,address)
+        report[track]['lanes'][lane].update(bank=b,address=address,length=len(payload),
+                                             native_sha256=sha256(payload).hexdigest())
     return report
