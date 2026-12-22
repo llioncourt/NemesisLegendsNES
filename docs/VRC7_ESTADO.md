@@ -92,6 +92,12 @@ Compressibilidade dos dados do PRG no CP0031 (zlib nível 9 sobre os bytes finai
 
 As imagens de cinema, os briefings e os filmes são lidos uma vez por exibição, então são os primeiros candidatos a compressão.
 
+Experimento da opção C no Salamander (branch `vrc7/tela-c`, não integrada): três constantes (`lat_field_rows` 26, latch do corte 27, 25 linhas até o pé da janela) já põem o medidor na posição do Nemesis e mostram mais 5 linhas do mapa, sem gastar bytes. Nos campos horizontais essas linhas ficam fora do mapa e saem pretas; o enfeite precisa de um segundo corte com rolagem X própria, que pede código no banco 36. No campo 1, as amostras a mais elevam os quadros sem DMA de sprites (quadro perdido) de 182 para 215 em 1 297. Medição à parte: a CP0031 já perde 14% dos quadros nesse campo, o que vale investigar.
+
+No banco 36, o código frio (início do capítulo, preparo de objetos, exibição de filmes) soma uns 940 bytes, e as tabelas de direção `lat_dx`/`lat_dy` ocupam 512. Para tirar código dali é preciso um banco com espaço mapeado na hora certa, e o código movido não pode trocar `$9000` enquanto roda nessa janela.
+
+Os rascunhos de arte Gradius II da tarde de 22/12 (`vrc7/arte-sal`) foram reprovados na comparação. Eles tingem cada bloco de 16x16 com uma rampa só e perdem os materiais menores: no campo 4, os dutos azuis e as luzes vermelhas viraram verde. O redesenho precisa manter mais de um material por bloco.
+
 Medição da ROM do CP0030:
 
 | Item | Valor |
