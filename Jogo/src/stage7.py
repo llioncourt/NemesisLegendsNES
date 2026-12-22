@@ -82,7 +82,8 @@ def compile_seventh(room,palette,objects,protected,db):
     row,s,g,v,mounts,hatches,chasers=scenario()
     from g2_sprites import restyle_art
     art=restyle_art(artwork(),palette=palette,flips=True)
-    obj1,early=pack_actors(room,palette,objects,protected,[im for _,im in art[:8]],allow_background=False)
+    # The first set's own sprites fit in the third OBJ page, so its second page stays the ship sheet's.
+    obj1,early=pack_actors(room,palette,objects,protected,[im for _,im in art[:8]],allow_background=False,prefer=2)
     obj2,late=pack_actors(room,palette,objects,protected,[im for _,im in art[8:]],allow_background=False)
     obj=obj1+obj2
     poses=early+late

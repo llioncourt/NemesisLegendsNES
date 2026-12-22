@@ -165,9 +165,13 @@ def shared_sprite_pages(first, fifth, seventh, eighth):
             for edge in (0,3) for p in (base+edge,)}
 
 
+# Logical OBJ pages that the build maps to another physical page (obj_page_map).
+OBJ_ALIAS = {}
+
+
 def legacy_objects(rom, chr_start, base, canonical):
     return b''.join(rom[chr_start+1024*p:chr_start+1024*(p+1)]
-                    for p in (canonical,base+1,base+2,canonical+3))
+                    for p in (canonical,OBJ_ALIAS.get(base+1,base+1),OBJ_ALIAS.get(base+2,base+2),canonical+3))
 
 
 def field_spares(rooms):
