@@ -1,6 +1,63 @@
-"""The original Gradius USA HUD packets, CHR glyphs and highlight colors."""
+"""Flight panel glyphs.
+
+The field panel is the Gradius II (Famicom) status bar: its whole 1 KiB CHR
+bank $1A becomes the fourth background page, tiles $C0-$FF, byte for byte.
+$C0-$C9 digits, $CA-$E3 A-Z, $E4 lives icon, $E5-$FD meter labels and frame
+cells, $FE-$FF the solid box that blinks on the selected slot.
+
+The Gradius USA HUD source stays for the story, menu and ending numerals.
+"""
 from functools import lru_cache
+from hashlib import sha256
 from assets import cartridge
+
+G2_PANEL_BANK = 0x1a
+G2_PANEL_SHA256 = "552eeeac66182be2c82de9e83fe15b0e1e3d9477ee716aa8a7b09ab594ebb5f9"
+# Gradius II BG palette 0 during play (CGRAM $3F00): black, white, light blue, light blue.
+G2_PANEL_PALETTE = bytes.fromhex("0f202222")
+DIGIT0 = 0xc0
+ICON = 0xe4
+# Meter cells: six labels, a maxed slot (empty frame) and the lit box.
+SLOT_TILES = (
+    (0xe5, 0xe6, 0xe7, 0xe8),   # SPEED
+    (0xe9, 0xea, 0xeb, 0xec),   # MISSILE
+    (0xed, 0xee, 0xef, 0xf0),   # DOUBLE
+    (0xf1, 0xf2, 0xf3, 0xf4),   # LASER
+    (0xf5, 0xf6, 0xf7, 0xf8),   # OPTION
+    (0xfb, 0xf9, 0xfa, 0xfd),   # ?
+    (0xfb, 0xfc, 0xfc, 0xfd),   # maxed: empty frame
+    (0xfe, 0xff, 0xff, 0xff),   # selected, lit half of the blink
+)
+
+
+def letter(ch):
+    return DIGIT0 + (int(ch) if ch.isdigit() else 10 + ord(ch) - ord("A")) if ch != " " else 0
+
+
+def score_line(pilot=1):
+    """Gradius II score line, columns 2-29: 1P 0000000  HI SCORE 0000000."""
+    return bytes(letter(c) for c in f"{pilot}P 0000000  HI SCORE 0000000")
+
+
+@lru_cache(maxsize=1)
+def g2_panel():
+    _, rom = cartridge("NES", "gradius2")
+    start = 16 + rom[4] * 16384 + G2_PANEL_BANK * 1024
+    page = rom[start:start + 1024]
+    if sha256(page).hexdigest() != G2_PANEL_SHA256:
+        raise ValueError("Gradius II panel bank changed")
+    return page
+
+
+def panel_palette():
+    return G2_PANEL_PALETTE
+
+
+def panel_tables(db):
+    """6502 tables of the native panel builder (bank of build_meter)."""
+    return (db("hud_slot_tiles", [t for cell in SLOT_TILES for t in cell]) +
+            db("hud_line", score_line()))
+
 
 @lru_cache(maxsize=1)
 def hud_source():
@@ -30,14 +87,19 @@ def hud_source():
 
 @lru_cache(maxsize=1)
 def field_hud():
-    # Both rows can share one resident 1 KiB page after identical framed
-    # glyphs are deduplicated. Zero stays the field's transparent tile.
-    raw=hud_source()[0]
-    glyphs=[raw[i:i+16] for i in range(0,71*16,16)]
-    unique=list(dict.fromkeys(glyphs[1:]))
-    if len(unique)!=64 or bytes(16) in unique:
+    """(resident page, logical ids). The page is the Gradius II bank itself.
+
+    Logical ids keep the old numbering for the static users: 1-24 the six
+    labels, 25-48 the lit box per slot, 49-58 digits, 59 icon, 60 P, 61 H,
+    62 I, 63-66 maxed frame, 67-70 maxed and lit. Zero stays the field's
+    transparent tile."""
+    labels = [t for cell in SLOT_TILES[:6] for t in cell]
+    lit = list(SLOT_TILES[7]) * 6
+    ids = ([0] + labels + lit + [DIGIT0 + d for d in range(10)] +
+           [ICON, letter("P"), letter("H"), letter("I")] + list(SLOT_TILES[6]) + list(SLOT_TILES[7]))
+    if len(ids) != 71 or not set(ids[1:]) <= set(range(192, 256)):
         raise ValueError("Field HUD must fit in tile IDs $c0..$ff")
-    return b"".join(unique),bytes([0]+[192+unique.index(g) for g in glyphs[1:]])
+    return g2_panel(), bytes(ids)
 
 
 def meter_tiles():

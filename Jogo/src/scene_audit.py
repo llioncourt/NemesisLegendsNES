@@ -6,7 +6,8 @@ from PIL import Image
 
 from assets import BASE, RGB, cartridge, tiles_nes
 from flight_combat import opaque
-from hud import field_hud
+from hud import field_hud, letter
+from chapter_menu import panel_live_tiles
 
 
 def verify_scenes(rom, labels, end_bank, report, output):
@@ -83,9 +84,10 @@ def verify_scenes(rom, labels, end_bank, report, output):
     if not np.array_equal(menu_tiles[ord("P")-32]!=0,tiles_nes(source[p:p+16])[0]!=0):
         raise ValueError("Menu P differs from the original HUD")
     variants = read(forge,"pause_layout",7)
-    pages = read(forge,"pause_pages",3)
-    routes = read(forge,"pause_tiles",15)
+    pages = read(forge,"pause_pages",1)
+    routes = read(forge,"pause_tiles",5)
     hud, ids = field_hud()
+    live = panel_live_tiles()
     background = np.array(Image.open(output/"inicio-nemesis.png").convert("RGB")
                           .resize((256,240),Image.Resampling.NEAREST))
     pen = read(3,"sprite_palettes",16)[1]
@@ -94,21 +96,19 @@ def verify_scenes(rom, labels, end_bank, report, output):
     composite = read(forge,"make_pause_oam",150)
     ordered(composite,[bytes.fromhex("a97399007c"),bytes.fromhex("0a18696c99037c"),
                        bytes.fromhex("c014"),bytes.fromhex("bd00029d147c"),bytes.fromhex("e0ec")])
+    panel = tiles_nes(hud)
     for selection, index in enumerate(variants):
         font = tiles_nes(page(pages[index]))
-        active = set(ids[:25]+ids[49:])
-        if selection:
-            active.update(ids[25+4*(selection-1):25+4*selection])
-        for tile in active-{0}:
+        for tile in live-{0}:
             if page(pages[index])[(tile-192)*16:(tile-191)*16] != hud[(tile-192)*16:(tile-191)*16]:
                 raise ValueError(("Pause changes an active HUD tile",selection,tile))
         for j,glyph in enumerate("PAUSE"):
             tile = routes[5*index+j]
-            if tile in active or tile+1 in active or tile&1:
+            if tile in live or tile+1 in live or tile&1:
                 raise ValueError("8x16 pause allocation")
             mask = font[tile-192]!=0
-            if not np.array_equal(mask,menu_tiles[ord(glyph)-32]!=0) or font[tile-191].any():
-                raise ValueError(("Pause and menu font mismatch",glyph))
+            if not np.array_equal(mask,panel[letter(glyph)-192]!=0) or font[tile-191].any():
+                raise ValueError(("Pause and Gradius II font mismatch",glyph))
             if selection==0:
                 x = 108+8*j
                 background[116:124,x:x+8][mask] = RGB[pen]

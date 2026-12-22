@@ -119,13 +119,10 @@ arm_hud:
  rts
 
 prepare_meter:
- lda hud_dirty
- beq @done
+ ; build_meter decides: a dirty panel or a new blink phase of the selection.
  lda #ACTOR_BANK
  sta $9000
  jmp build_meter
-@done:
- rts
 
 preload_meter:
  ; draw_all has composed both rows. Upload them before enabling rendering
@@ -161,14 +158,14 @@ paint_meter:
 meter_strip:
  lda #$23
  sta $2006
- lda #$84
+ lda #$82
  sta $2006
  ldx #0
 @strip:
  lda hud_row,x
  sta $2007
  inx
- cpx #24
+ cpx #28
  bne @strip
  rts
 meter_digits:

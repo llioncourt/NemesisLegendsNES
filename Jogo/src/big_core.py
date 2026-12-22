@@ -17,9 +17,9 @@ def big_core(chrrom,db,prepare=None):
         cell=((9+y)//2,(19+x)//2)
         if cell in used and used[cell]!=attrs[y,x]:raise ValueError("Boss quadrant alignment")
         used[cell]=int(attrs[y,x]);groups[cell]=attrs[y,x]
-    from hud import hud_source
+    from hud import panel_palette
     if 3 in used.values():raise ValueError("HUD palette overlaps Big Core")
-    palette=bytes(palette[:12])+hud_source()[1]
+    palette=bytes(palette[:12])+panel_palette()
     groups=np.pad(groups,((0,1),(0,0)));groups[13:,:]=3
     attributes=(groups[::2,::2]+4*groups[::2,1::2]+16*groups[1::2,::2]+64*groups[1::2,1::2]).tobytes()
     frames=[]

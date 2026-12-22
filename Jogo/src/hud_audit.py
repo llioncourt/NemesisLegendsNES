@@ -4,7 +4,7 @@ import struct
 import numpy as np
 from PIL import Image
 from assets import RGB, tiles_nes
-from hud import hud_source
+from hud import field_hud, g2_panel, score_line, SLOT_TILES, ICON, DIGIT0
 
 
 def verify_opening(rom, labels, end_bank, out):
@@ -78,8 +78,10 @@ def verify_opening(rom, labels, end_bank, out):
     if jsr('draw_all') not in entry or jsr('blank_field') in entry:
         raise ValueError('The arena must preserve the live HUD and prepare the pilot OAM')
 
-    glyph_ids=read(end_bank+1,"hud_glyph_ids",71)
-    reference=hud_source()[0]
+    # The fourth background page of every gameplay CHR set is the Gradius II
+    # panel bank itself, so the panel tiles are those of the original game.
+    reference=g2_panel()
+    live=sorted((set(field_hud()[1][1:])|set(score_line(1))|set(score_line(2)))-{0})
     room_pages=directory("room_chr",labels["room_sequence_lo"]-labels["room_sequence_bank"])
     big_pages=read(end_bank+1,"big_pages",4)
     core_pages=directory("core_chr_pages",40)
@@ -89,14 +91,17 @@ def verify_opening(rom, labels, end_bank, out):
     maps.extend(core_pages[i:i+4] for i in range(0,len(core_pages),4))
     for pages in maps:
         table=patterns(pages)
-        for i,physical in enumerate(glyph_ids):
-            if table[physical*16:physical*16+16]!=reference[i*16:i*16+16]:
-                raise ValueError(("Changed HUD glyph in a gameplay CHR set",i,pages))
-    if glyph_ids[0]!=0 or set(glyph_ids[1:])!=set(range(192,256)):
-        raise ValueError("HUD tile IDs overlap the field")
-    translate=b"\xb9"+struct.pack("<H",labels["hud_glyph_ids"])
-    if read(end_bank+1,"build_meter",labels["hud_bcd"]-labels["build_meter"]).count(translate)!=2:
-        raise ValueError("Native meter/score buffers must both translate logical glyph IDs")
+        for physical in live:
+            if table[physical*16:physical*16+16]!=reference[(physical-192)*16:(physical-191)*16]:
+                raise ValueError(("Changed panel glyph in a gameplay CHR set",hex(physical),pages))
+    if min(live)<192:
+        raise ValueError("Panel tile IDs overlap the field")
+    if read(end_bank+1,"hud_slot_tiles",32)!=bytes(t for cell in SLOT_TILES for t in cell) or read(end_bank+1,"hud_line",28)!=score_line(1):
+        raise ValueError("Gradius II meter cells or score line in PRG")
+    builder=read(end_bank+1,"build_meter",labels["hud_bcd"]-labels["build_meter"])
+    blink=bytes.fromhex("a555f005ad84072908")
+    if not builder.startswith(blink) or bytes.fromhex("bd")+struct.pack("<H",labels["hud_slot_tiles"]) not in builder:
+        raise ValueError("The selected slot must blink with the video frame, as in Gradius II")
 
     # Decode the first 32 columns by the two banked lookups used at live entry.
     nt=np.zeros((30,32),np.uint8)
@@ -120,16 +125,15 @@ def verify_opening(rom, labels, end_bank, out):
     if len(stars)!=32:raise ValueError("Opening star field")
 
     # Read the actual upload addresses and lengths from the two NES routines.
-    stats=bytearray(28)
-    stats[0]=59;stats[2]=52;stats[6:8]=bytes([50,60]);stats[18:20]=bytes([61,62])
-    stats[9:16]=bytes([49])*7;stats[21:28]=bytes([49])*7
-    for name,logical,expected in (("meter_strip",range(1,25),0x2384),("meter_digits",stats,0x23a2)):
+    # Row 28: lives icon, two digits (three ships at the start) and the meter.
+    meter=bytes([ICON,DIGIT0,DIGIT0+3,0])+bytes(t for cell in SLOT_TILES[:6] for t in cell)
+    for name,logical,expected in (("meter_strip",meter,0x2382),("meter_digits",score_line(1),0x23a2)):
         fn=read(4,name,25)
         if fn[0]!=0xa9 or fn[2:6]!=bytes.fromhex("8d0620a9") or fn[7:12]!=bytes.fromhex("8d0620a200") or fn[19:21]!=bytes([0xe0,len(logical)]):
             raise ValueError(("Native PPU packet shape",name,fn.hex()))
         addr=fn[1]*256+fn[6]
         if addr!=expected:raise ValueError(("HUD row",name,hex(addr)))
-        nt.ravel()[addr-0x2000:addr-0x2000+len(logical)]=[glyph_ids[t] for t in logical]
+        nt.ravel()[addr-0x2000:addr-0x2000+len(logical)]=list(logical)
     frame=np.empty((240,256,3),np.uint8)
     for y,x in np.ndindex(nt.shape):
         group=int(attr[(y//4)*8+x//4])>>((y&2)*2+(x&2))&3

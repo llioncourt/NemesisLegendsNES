@@ -65,7 +65,7 @@ from field_effects import graphics as field_graphics, install_ink, sounds as fie
 from moai_art import moai_tables
 from revision_audit import verify_revision
 from combat_audit import verify_combat
-from hud import field_hud
+from hud import field_hud, panel_tables
 from flight_audit import audit_cart, labels_from_listing
 from n1_formations import formations as n1_formations, N1_WITHHELD
 from n1_formations_audit import verify as verify_n1_formations
@@ -740,7 +740,7 @@ def main():
     third_tables+=db('live_prep_lo',[d&255 for d in triggers])+db('live_prep_hi',[d>>8 for d in triggers])
     actor_tables+=descriptors("s4_ceiling",ceiling_poses,db)
     actor_tables+=stone_tables
-    actor_tables+=db("hud_glyph_ids",field_hud()[1])
+    actor_tables+=panel_tables(db)
     actor_tables+=db("carrier_schedule",raw[3*BANK+0x5c7:3*BANK+0x5d7])
     actor_tables+=moai_tables(rooms[2]['moais'],rooms[2]['moai_forms'],rooms[2]['width'],db)
     offsets=[int((delta-12)*phase/4)&255 for phase in range(4) for delta in range(32)]
