@@ -9,58 +9,6 @@ big_left=$7c9
 big_dy=$7ca
 big_damage=$7ce
 
-field_ground_spawn:
- sta temp
- lda carrier_cursor
- and #15
- tay
- inc carrier_cursor
- lda carrier_schedule,y
- sta carrier_next
- ldx #11
-@free:
- lda enemy,x
- beq @use
- dex
- bpl @free
- rts
-@use:
- lda temp
- sta enemy,x
- lda #244
- sta enemy_x,x
- jmp ground_spawn
-
-ground_spawn:
- stx ground_slot
- lda #0
- sta enemy_squad,x
- sta enemy_origin,x
- lda carrier_next
- sta enemy_drop,x
- lda #0
- sta enemy_phase,x
- sta actor_anim,x
- sta actor_yfrac,x
- sta actor_vfrac,x
- lda #$fe
- sta enemy_vx,x
- lda #$fa                  ; MSX p03:$A941, -6.0 pixels/tick
- sta enemy_vy,x
- lda #176
- sta enemy_y,x
- lda ticks
- and #31
- clc
- adc #45                   ; MSX p03:$AAE6, 45..76 walking ticks
- sta actor_timer,x
- lda enemy,x
- cmp #5
- bne @done
- jsr ground_fit
-@done:
- rts
-
 ground_step:
  stx ground_slot
  lda enemy,x

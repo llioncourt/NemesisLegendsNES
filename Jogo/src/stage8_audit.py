@@ -226,7 +226,7 @@ def verify_eighth(n8,labels,end):
     eq(read(end+5,'s4_walk_y',8),bytes(v+40 for v in orig(word(0xa628),8)),'Ducker sides')
     uses(end+5,'field_open_groups','s3_sector',bytes([0xc9,orig(0xa521)[0]]),op(0xb9,'s7_open_y'))
     uses(bank,'s8_reset','s8_tick',bytes([0xa9,orig(0x420f)[0]])+op(0x8d,0x7222))
-    uses(end+5,'s4_sector_tick','s4_walkers',op(0xb9,labels['sectors']+112),op(0x20,'s4_walkers'))
+    uses(end+5,'s4_sector_tick','s4_walkers',op(0xb9,labels['sectors']),op(0x20,'s4_walkers'))
     uses(end+5,'s4_walkers','s4_ground_wave',op(0xad,0x7204))
     uses(bank,'s8_installations','s8_rocks',op(0x20,'eighth_mount'),op(0x9d,0x7205))
     uses(bank,'s8_actor','s8_aim',bytes.fromhex('69 08 90 02 a9 ff'),op(0x20,'fire_aimed'))

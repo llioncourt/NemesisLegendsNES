@@ -27,6 +27,10 @@ import struct
 
 from assets import cartridge
 
+# Stage 1 producers that room 0 cannot draw yet: bit 0 (the type 3 pair) and
+# bit 1 (the type 4 row) need 14 tile pairs that its pattern windows lack.
+N1_WITHHELD = 3
+
 WINDOW = {0: 0x4000, 1: 0x6000, 4: 0x6000, 2: 0x8000, 5: 0x8000, 7: 0x8000, 9: 0x8000, 11: 0x8000,
           3: 0xa000, 6: 0xa000, 8: 0xa000, 10: 0xa000, 12: 0xa000}
 DEFAULT = {0x4000: 0, 0x6000: 1, 0x8000: 2, 0xa000: 3}

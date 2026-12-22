@@ -1,4 +1,5 @@
 ; Second field of the first MSX cartridge. Each producer runs on world ticks.
+n1_delay=$7d4f              ; E129 of fields 1 and 2
 s2_storm=$7d40
 s2_rained=$7d41
 s2_time=$7d42
@@ -29,6 +30,12 @@ s2_reset:
  bpl @clear
  lda #$a7
  sta s2_random
+ ; p00:$41EA: every field (re)start sets E129 = $40 before tandas and sectors.
+ lda #N1_STARTUP
+ sta n1_delay
+ ; Fields 1-4 keep the first-campaign difficulty; 5-8 recompute it every update.
+ lda #S2_DIFFICULTY
+ sta s5_rank
  jmp third_reset
 
 s2_rng:
@@ -52,14 +59,12 @@ s2_alloc:
  rts
 @claim:
  sta enemy,x
- ldy room
- cpy #7
- bne @position
+ ; MSX X is the sprite's left edge and NES metasprites are centred: the two
+ ; sector fliers enter at raw X=$f0 and the Ducker at zero, 8 to the right.
  cmp #3
  bcc @position
  cmp #6
  bcs @position
- ; The two sector fliers enter at raw X=$f0; the Ducker enters at zero.
  lda s2_x
  clc
  adc #8
@@ -155,23 +160,7 @@ s2_tick:
  jsr s2_stone
  dec s2_rows
 @sector:
- lda distance_hi
- lsr a
- lda distance
- ror a
- lsr a
- lsr a
- lsr a
- lsr a
- and #15
- tay
- lda stone_sectors,y
- and #3
- beq @done
- cmp #1
- beq s2_curves
- jmp s2_trackers
-@done:
+ ; The sector fliers of this field run in the shared s4_sector_tick.
  rts
 
 s2_curves:

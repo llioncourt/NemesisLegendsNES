@@ -68,6 +68,7 @@ s4_sector_tick:
  cmp #S3_MAX_GROUP+1
  bcs @done
 @sector:
+ ; p03:$A38D: 16 masks per MSX stage, one per 32 columns, stages 1-8 in order.
  lda distance_hi
  lsr a
  lda distance
@@ -77,25 +78,15 @@ s4_sector_tick:
  lsr a
  lsr a
  and #15
- tay
+ sta s4_sector
  lda room
- cmp #7
- bne @seventh
- lda sectors+112,y
- jmp @mask
-@seventh:
- cmp #6
- bne @fifth
- lda sectors+96,y
- jmp @mask
-@fifth:
- cmp #4
- bne @fourth
- lda sectors+64,y
- jmp @mask
-@fourth:
- lda s4_sectors,y
-@mask:
+ asl a
+ asl a
+ asl a
+ asl a
+ ora s4_sector
+ tay
+ lda sectors,y
  sta s4_sector
  and #3
  beq @ground
@@ -111,6 +102,14 @@ s4_sector_tick:
  beq @done
  jmp s4_ground_wave
 @done:
+ rts
+
+; Fields 1 and 2. p00:$420E holds the producers for E129 = $40 updates after
+; the field starts; then the same tandas and sector producers as stage 4.
+n1_field_tick:
+ lda n1_delay
+ beq s4_sector_tick
+ dec n1_delay
  rts
 
 s4_walkers:

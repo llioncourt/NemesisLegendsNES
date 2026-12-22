@@ -246,7 +246,7 @@ def verify_seventh(n8,L,end):
     equal(ptr(3,'bonus_end',6),u16(0xb11a),'bonus warp threshold')
     requires(4,'step_world','move_ship',ins(0x20,'seventh_tick'),ins(0x20,'secret_contact'))
     requires(bank,'s7_tick','s7_script',ins(0x20,'seventh_rank'),ins(0x20,'seventh_groups'),ins(0x20,'s7_script'),ins(0x4c,'s7_hatch_step'))
-    requires(third,'s4_sector_tick','s4_walkers',ins(0xb9,L['sectors']+96),ins(0x20,'fourth_fliers'))
+    requires(third,'s4_sector_tick','s4_walkers',ins(0xb9,L['sectors']),ins(0x20,'fourth_fliers'))
     requires(third,'field_open_groups','s3_sector',ins(0xb9,'s7_open_y'))
     requires(bank,'s7_script','s7_claim',ins(0x20,'s7_hatch_install'),ins(0x20,'s7_chaser'),ins(0x20,'s7_mount'))
     requires(bank,'s7_actor','s7_pursuit',ins(0x20,'s7_child'),ins(0x20,'s7_pursuit'),ins(0x20,'s7_projectile'))

@@ -98,11 +98,12 @@ field_open_groups:
  bne @emit
  jsr third_squad
  bcc @emit
+ ; p03:$A5AF: fields 1, 2, 7 and 8 open with type 2 only ($22); 3, 4 and 5 mix 2 and $0A.
  lda room
- cmp #7
- beq @levels
+ cmp #2
+ bcc @levels
  cmp #6
- bne @mixed
+ bcc @mixed
 @levels:
  lda group_id
  and #1
@@ -249,12 +250,7 @@ s3_member:
  dec s3_members
  lda #$fc
  sta enemy_vx,x
- lda room
- cmp #7
- beq @native_origin
- cmp #6
- bne @done
-@native_origin:
+ ; Every type 2 keeps the native upper-left X for p03:$A8B2 and draws 8 to the right.
  lda s2_x
  sta s5_native_x,x
  clc
@@ -288,8 +284,6 @@ s3_member:
 @y:
  sta enemy_vy,x
  jmp s3_arm
-@done:
- rts
 
 s3_random:
  lda s2_random

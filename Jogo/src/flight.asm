@@ -119,13 +119,6 @@ stage4_bolt_wall:
  sec
  rts
 
-spawn_ground:
- ldy #ACTOR_BANK
- sty $9000
- jsr field_ground_spawn
- ldy #COMBAT_BANK
- sty $9000
- rts
 
  pad $a0ca,$ff
  jmp hud_irq
@@ -561,8 +554,6 @@ warm_room:
  sta laser_on
  sta boss_hits
  sta capsule
- sta group_left
- sta group_wait
  sta group_id
  sta advance
  sta death
@@ -1259,14 +1250,21 @@ step_world:
  sta $9000
  jsr third_field_tick
 @waves:
- lda room
- cmp #1
- bne @enemies
+ ; Fields 1 and 2 run the shared p03:$A310 producers (tandas and sectors).
  lda boss
  bne @enemies
+ lda room
+ cmp #2
+ bcs @enemies
+ lsr a
+ bcc @first_field
  lda #ACTOR_BANK
  sta $9000
  jsr s2_tick
+@first_field:
+ lda #THIRD_BANK
+ sta $9000
+ jsr n1_field_tick
 @enemies:
  jsr update_enemies
  jsr arms_step
@@ -1991,9 +1989,7 @@ start_wave:
  sta $9000
  jmp sequel_column
 @original:
- lda #COMBAT_BANK
- sta $9000
- jmp legacy_wave
+ rts
 
 ; A terrain lookup maps PRG data over the actor program. Restore its bank
 ; from resident code before returning. LDA, STA and LDX preserve carry.
@@ -2005,40 +2001,6 @@ ground_wall:
  rts
 
 update_enemies:
- lda group_left
- beq @actors
- dec group_wait
- bne @actors
- ldx #11
-@free:
- lda enemy,x
- beq @spawn
- dex
- bpl @free
- lda #1
- sta group_wait
- bne @actors
-@spawn:
- lda #2
- sta enemy,x
- lda #0
- sta actor_anim,x
- lda #240
- sta enemy_x,x
- lda group_y
- sta enemy_y,x
- lda #$fc
- sta enemy_vx,x
- lda #0
- sta enemy_vy,x
- sta enemy_phase,x
- sta enemy_drop,x
- lda spawn_squad
- sta enemy_squad,x
- dec group_left
- lda #4
- sta group_wait
-@actors:
  ldx #11
 @next:
  lda enemy,x
@@ -2077,21 +2039,11 @@ update_enemies:
  sta $9000
  jmp step_drops
 
-; p03:$A8A9/$A8B2. Fixed-point velocities in these states are whole pixels.
+; p03:$A8A9/$A8B2 for every field. Fixed-point velocities are whole pixels.
 turning_fighter:
- lda room
- cmp #7
- beq @turner
- cmp #6
- bne @common
-@turner:
  lda #SEVENTH_BANK
  sta $9000
  jmp s7_turner
-@common:
- lda #COMBAT_BANK
- sta $9000
- jmp turning_step
 
  include "stage5_bridges.asm"
  include "stage7_bridges.asm"

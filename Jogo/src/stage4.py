@@ -136,7 +136,8 @@ def compile_stage4(room,palette,raw,row,ink,db):
     art = restyle_art(source_art(raw,row),palette=field_palette)
     poses = pack_field_sprites(room,field_palette,[im for _,im in art])
     text = ''.join(f'{k} = {v}\n' for k,v in constants.items())
-    text += ''.join(db(k,v) for k,v in tables.items())
+    # The masks live in the shared 'sectors' table that s4_sector_tick indexes by room.
+    text += ''.join(db(k,v) for k,v in tables.items() if k != 's4_sectors')
     aligned = []
     for i,pose in enumerate(poses):
         offset = 0 if i<12 else art[i][1].width//2
