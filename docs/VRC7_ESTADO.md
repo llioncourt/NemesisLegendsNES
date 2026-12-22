@@ -24,6 +24,7 @@ Desde 16/12/2026 o projeto segue a ROM VRC7 do Codex (mapper 85, EverDrive N8 or
 | CP0041 | `5e4b78a` | `2fbe906f…` | Tela única com o painel do Gradius II nos quatro capítulos (vidas e medidor na linha 224, 1P e HI SCORE na 232). No Salamander e no Nemesis 3 o chão continua até a linha 207 como enfeite, rolado por um segundo corte; os campos verticais mostram o mapa até a 207 (aprovado pelo dono; detalhes e pendências em `docs/vrc7/tela.md`) |
 | CP0042 | `c9fc6b4` | `e0356c4e…` | Inimigos nativos do Nemesis 3 (48 desenhos dos campos 1, 3 e 5 a 10) nas três cores do Gradius II, a mesma regra dos inimigos do Nemesis (aprovado pelo dono; detalhes em `docs/vrc7/arte-n3.md`). Os redesenhos dos campos 2 a 11 do Nemesis 3 ficam desligados: nenhum ganhou da CP0031 no mesmo quadro |
 | CP0043 | `4db66f7` | `9317162c…` | Páginas de CHR 29 e 65 livres: os jogos de sprites das fases 5 e 7 guardam os sprites próprios numa página só. Fases idênticas na imagem e no som; duas imagens aproximadas do Nemesis 3 mudam menos de 0,03% (detalhes em `docs/vrc7/espaco.md`) |
+| CP0044 | `e0f547d` | `d7bf0151…` | Painel do Salamander e do Nemesis 3 nas linhas 224 e 232 como no Nemesis; nos campos verticais do Salamander os inimigos vão até a borda da tela (aprovado pelo dono); placar do Salamander com os pontos do MSX (100 por inimigo para quem atirou, 500 por cápsula, 10 000 por chefe, 50 000 pelo núcleo do campo 7), conferidos pela auditoria contra o MSX |
 
 ## Como compilar fora do Windows
 
