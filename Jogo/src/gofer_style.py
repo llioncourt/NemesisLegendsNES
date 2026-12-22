@@ -45,7 +45,7 @@ TMS_RGB = {2: (0x3E, 0xB8, 0x49), 3: (0x74, 0xD0, 0x7D), 4: (0x59, 0x55, 0xE0), 
 TMS_LUMA = {c: 0.299 * r + 0.587 * g + 0.114 * b for c, (r, g, b) in TMS_RGB.items()}
 
 # Fields drawn in the Gradius II style; the others keep the direct conversion.
-STYLED = (1, 2)
+STYLED = (1, 2, 3)
 
 # Per field: the role (family, tone 1 dark / 2 mid / 3 light) of each MSX
 # colour where the default split is wrong, ramp overrides, the share of
