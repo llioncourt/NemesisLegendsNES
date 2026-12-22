@@ -14,6 +14,8 @@ from PIL import Image
 GAME = Path(__file__).resolve().parents[1]
 BASE = GAME.parent
 sys.path.insert(1, str(BASE / "tools"))
+import vendor_patches
+vendor_patches.check()
 from asset_nes_banked import unpack_ppu
 from asset_nes_classic import compose
 from graphics import palette_nes, tiles_nes

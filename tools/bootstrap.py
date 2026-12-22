@@ -97,6 +97,8 @@ def main():
             except Exception as exc:
                 print("ERRO",pending[task],repr(exc),flush=True)
     LOCK.write_text(json.dumps(sorted(old.values(),key=lambda x:x["name"]),indent=2)+"\n",encoding="utf-8")
+    import vendor_patches
+    vendor_patches.apply()
     if (VENDOR/"python"/"python312._pth").exists():
         (VENDOR/"python"/"python312._pth").write_text("python312.zip\n.\npackages\n../../tools\n",encoding="ascii")
     return int(any(k not in old for k in urls))
