@@ -62,7 +62,7 @@ lat_wait_ext=$6135
 lat_wait_panel=$6136
 lat_ext_tiles=$6137              ; two bytes
 lat_ext_count=$6139
-LAT_WAIT_EXT=4
+LAT_WAIT_EXT=3
 LAT_WAIT_PANEL=19
 GOFER_WAIT_EXT=1
 GOFER_WAIT_PANEL=8
@@ -165,8 +165,8 @@ lat_panel_build:
  rts
 
 ; Nemesis 3 slot X (0-7) as three Gradius II cells, state in gofer_index:
-; 0 open (frame with the slot number), 2 marked, 4 full, 6 full and marked.
-; Marked slots show the lit box. X is kept.
+; 0 open (empty frame), 2 marked (lit box), 4 full or locked (frame with the
+; bowtie of the MSX bar), 6 full and marked. X is kept.
 gofer_panel_slot:
  txa
  pha
@@ -188,13 +188,6 @@ gofer_panel_slot:
  sta lat_panel_row+6,y
  pla
  tax
- lda gofer_index
- bne @done
- txa
- clc
- adc #N3_BOX_DIGIT
- sta lat_panel_row+5,y
-@done:
  rts
 
  pad $a0ca,$ff
@@ -421,6 +414,8 @@ lat_meter:
  bne @footer_attrs
  jsr lat_panel_build
  jsr gofer_hud_upload
+ lda #GOFER_AUX_BANK             ; the score line lives in the auxiliary bank
+ sta $9000
  lda #$83
  sta $e000
  lda #$20
@@ -1036,6 +1031,14 @@ lat_irq:
 @wait:
  dex
  bne @wait
+ ldx lat_arena_reg
+ beq @floor
+ ldx #BLANK_PAGE                 ; under a boss room the rows below stay blank
+ stx $a000
+ stx $a010
+ stx $b000
+ stx $b010
+@floor:
  ldx #$83
  stx $e000
  sta $2006

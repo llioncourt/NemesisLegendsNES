@@ -98,6 +98,8 @@ def verify_opening(rom, labels, end_bank, out):
         raise ValueError("Panel tile IDs overlap the field")
     if read(end_bank+1,"hud_slot_tiles",32)!=bytes(t for cell in SLOT_TILES for t in cell) or read(end_bank+1,"hud_line",28)!=score_line(1):
         raise ValueError("Gradius II meter cells or score line in PRG")
+    if read(34,"lat_panel_line",28)!=score_line(1) or read(36,"lat_meter_row",24)!=bytes(t for cell in SLOT_TILES[:6] for t in cell):
+        raise ValueError("Salamander panel rows differ from the Gradius II panel")
     builder=read(end_bank+1,"build_meter",labels["hud_bcd"]-labels["build_meter"])
     blink=bytes.fromhex("a555f005ad84072908")
     if not builder.startswith(blink) or bytes.fromhex("bd")+struct.pack("<H",labels["hud_slot_tiles"]) not in builder:
