@@ -127,9 +127,11 @@ def compile_courses(atlas,storage):
         grid,attrs,sheet,palette=encode_background(f.image,max_tiles=None)
         if stage in STYLED:
             # Gradius II restyle (gofer_style). Its patterns are new in CHR,
-            # so it gets 90% of the direct conversion's tile count: the
-            # bands then take fewer free slots than before.
-            grid,attrs,sheet,palette=field_background(f,(int(grid.max())+1)*9//10)
+            # so it gets 90% of the direct conversion's tile count (all of it
+            # for the star-only fields): the bands then take fewer free slots
+            # than before.
+            n=int(grid.max())+1
+            grid,attrs,sheet,palette=field_background(f,n if n<32 else n*9//10)
         mapped=np.empty_like(grid,dtype=np.uint8)
         decks=[None]*12
         for band in range(12):

@@ -45,13 +45,14 @@ TMS_RGB = {2: (0x3E, 0xB8, 0x49), 3: (0x74, 0xD0, 0x7D), 4: (0x59, 0x55, 0xE0), 
 TMS_LUMA = {c: 0.299 * r + 0.587 * g + 0.114 * b for c, (r, g, b) in TMS_RGB.items()}
 
 # Fields drawn in the Gradius II style; the others keep the direct conversion.
-STYLED = (1,)
+STYLED = (1, 2)
 
 # Per field: the role (family, tone 1 dark / 2 mid / 3 light) of each MSX
 # colour where the default split is wrong, ramp overrides, the share of
 # light pixels wanted (lit core), the light direction ('centre' or 'above'),
-# a flame corona (MSX colour, family, depth) and the weight exponent of the
-# palette choice (lower keeps small materials).
+# a flame corona (MSX colour, family, depth), the weight exponent of the
+# palette choice (lower keeps small materials), the number of palettes and a
+# tile cap.
 FIELD = {
     # Artificial suns (Gradius II stage 1 inks 37/27/16): orange body with
     # red swirls, a peach highlight dithered into the centre (light from the
@@ -61,9 +62,29 @@ FIELD = {
     # Jungle: green foliage with a dark green rim (0A/1A/2A), salmon buds,
     # red vine net, pink and magenta flower. A low weight keeps the buds.
     2: dict(ramp={'green': (0x0A, 0x1A, 0x2A), 'red': (0x06, 0x16, 0x26), 'yellow': (0x18, 0x28, 0x38)},
-            light=0.1, weight=0.3,
+            weight=0.3,
             roles={12: ('green', 2), 2: ('green', 3), 3: ('green', 3), 6: ('red', 1), 8: ('red', 2),
                    9: ('red', 3), 10: ('yellow', 2), 11: ('yellow', 3)}),
+    # Blue waves and streaks (Gradius II blues 22/12/02).
+    3: dict(ramp={'blue': (0x02, 0x12, 0x22)}, roles={4: ('blue', 2), 5: ('blue', 3)}),
+    # Space debris: white and grey metal, yellow and blue parts.
+    5: dict(weight=0.3),
+    # Flesh grass and cell mesh (Gradius II stage 7 inks 36/26/16).
+    6: dict(ramp={'red': (0x16, 0x26, 0x36)}, roles={6: ('red', 1), 8: ('red', 2), 9: ('red', 3)}),
+    # Grey rock columns lit from above with a dark red rim (Gradius II
+    # stage 2 inks 20/10/06), orange floor, red and blue streaks.
+    7: dict(ramp={'yellow': (0x17, 0x27, 0x37), 'grey': (0x06, 0x10, 0x20), 'red': (0x06, 0x16, 0x26)},
+            weight=0.5, light=0.35, direction='above'),
+    # Blue machine corridor with cyan lamps and a magenta organism.
+    8: dict(weight=0.3),
+    # Green maze with a dark green rim, blue walkways.
+    9: dict(ramp={'green': (0x0A, 0x1A, 0x2A)}, weight=0.3,
+            roles={12: ('green', 2), 2: ('green', 3), 3: ('green', 3)}),
+    # Fortress: grey metal plates with blue panels (Gradius II stage 6).
+    # Two palettes and 60 tiles keep it under 256 distinct 4x4 blocks.
+    10: dict(weight=0.5, palettes=2, tiles=60),
+    # Last base: red organism, blue and white machinery.
+    11: dict(weight=0.3),
 }
 
 
@@ -257,7 +278,7 @@ def target_colours(index, stage):
     """NES colour wanted at every pixel, before the 16x16 palette limit."""
     cfg = FIELD.get(stage, {})
     ramps = dict(RAMP, **cfg.get('ramp', {}))
-    fam, tone, star, state = tones(index, cfg.get('light', 0.2), cfg.get('direction', 'centre'), cfg.get('roles'),
+    fam, tone, star, state = tones(index, cfg.get('light', 0), cfg.get('direction', 'centre'), cfg.get('roles'),
                                    cfg.get('flame'), cfg.get('dither', 0))
     out = np.full(index.shape, BLACK, np.uint8)
     # White and grey highlights join the hue family that dominates their block.
@@ -324,7 +345,7 @@ def choose_palettes(target, extra=(), count=3, weight=0.5):
     for c in chosen:
         p = sorted(pals[c], key=lambda v: -LAB[v, 0])
         palettes.append(tuple(p) + (BLACK,) * (3 - len(p)))
-    while len(palettes) < count:
+    while len(palettes) < 3:
         palettes.append(palettes[-1])
     return palettes, assign
 
@@ -391,7 +412,8 @@ def field_background(course, budget=None):
         w = width
     cfg = FIELD.get(course.number, {})
     target, state = target_colours(index, course.number)
-    palettes, assign = choose_palettes(target, cfg.get('extra', ()), weight=cfg.get('weight', 0.5))
+    palettes, assign = choose_palettes(target, cfg.get('extra', ()), count=cfg.get('palettes', 3),
+                                       weight=cfg.get('weight', 0.5))
     slot = np.zeros(target.shape, np.uint8)
     pal_px = np.repeat(np.repeat(assign, 16, 0), 16, 1)
     for p, pal in enumerate(palettes):
@@ -413,6 +435,8 @@ def field_background(course, budget=None):
     keys = np.empty(cells.shape[:2], object)
     for (y, x) in np.ndindex(keys.shape):
         keys[y, x] = winner[(cells[y, x].tobytes(), int(cell_pal[y, x]), int(cell_light[y, x]))]
+    if 'tiles' in cfg:
+        budget = min(budget or cfg['tiles'], cfg['tiles'])
     keys = _fit(keys, budget)
     patterns = {bytes(16): 0}
     grid = np.zeros(cells.shape[:2], np.uint16)
