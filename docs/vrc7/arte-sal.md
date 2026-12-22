@@ -19,12 +19,21 @@ O build continua desenhando cada campo com os caracteres do cartucho do MSX, nas
 
 | Campo | Situação | Paletas (claro, médio, escuro) | Tiles (CP0031 → agora) | Dados de PRG |
 |---|---|---|---|---|
-| 1 | No padrão Gradius II | rocha 36/26/16, bolhas 20/2C/12, tijolos 38/26/16 | 46 → 34 | 2 032 → 2 024 bytes |
-| 2 a 7 | Ainda na conversão direta (CP0031) | | | |
+| 1 | No padrão Gradius II, aprovado (CP0033) | rocha 36/26/16, bolhas 20/2C/12, tijolos 38/26/16 | 46 → 34 | 2 032 → 2 024 bytes |
+| 3 | No padrão Gradius II, aguardando o dono | paredes 16/26/36, correntes 12/2C/20, encontro das duas 12/26/2C | 65 → 65 | 2 481 → 2 481 bytes |
+| 2, 4, 5, 6, 7 | Ainda na conversão direta (CP0031) | | | |
 
 ### Campo 1
 
 A rocha orgânica tinha o corpo salmão chapado (o pontilhado vermelho e vermelho-claro do MSX virava uma cor só) com brilhos amarelos soltos. Agora cada célula tem a luz rosa-clara no meio (36), onde o MSX pontilhava a cor clara, sobre o corpo salmão (26), com sombra e borda vermelhas (16). As rachaduras pretas do MSX continuam, então a textura da rocha fica. Os tijolos amarelos usam 38/26/16 e as paredes de bolhas azuis continuam com o topo branco, o ciano e o corpo azul sólido da CP0031, que já eram do jeito do *Gradius II*.
+
+### Campo 3
+
+As paredes de carne tinham o corpo salmão e as estrias vermelhas da conversão direta, chapadas. Agora a crista de cada dobra, entre duas estrias, ganha a luz rosa-clara (36), e cada parede tem contorno vermelho (16) desenhado só sobre pixels pintados (uma reentrância preta na borda continua preta). As correntes azuis ficam com branco, ciano e azul. Onde uma corrente encosta numa parede, o bloco de 16x16 usa uma terceira paleta (azul, salmão, ciano) e é escolhido pela pior cor do bloco, para que nem a parede vire branca nem um elo vire salmão. Os slots seguem a ordem da CP0031 (16 e 26 nos slots 1 e 2), e os tiles sem crista nem contorno continuam iguais aos da CP0031 no CHR. A CP0031 também desenhava o vermelho 8 do MSX como salmão (26), e assim ficou, para não criar manchas escuras na parede.
+
+## Como pedir aprovação
+
+Uma imagem limpa por campo, feita com `/home/claude/qa/aprovar.py`: ANTES (ROM da base, sem a mudança) e DEPOIS no mesmo quadro do jogo no ares_sf. Como a perda de quadros muda um pouco entre ROMs diferentes, os quadros 1200 a 1500 da sala são gravados nas duas ROMs e o quadro escolhido é o de mais parede entre os que têm o mapa na mesma posição (máscara do cenário igual em até 4 pixels). Imagem do campo 3: `/home/claude/evidencia/arte-sal/aprovar/APROVAR_salamander_campo3.png` (quadro 1316).
 
 ## Como foi provado
 

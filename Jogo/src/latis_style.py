@@ -167,8 +167,26 @@ def ink_field(col, config):
     dark = np.array([config['dark'].get(g, config['dark'][config['main']]) for g in GROUPS], np.uint8)
     if config.get('cracks', True):
         out[crack] = dark[groups[crack]]
+    lit = config.get('lit')
+    if lit:
+        # Light on the crest of each fold: a body pixel between two darker
+        # strokes (one within 'reach' above, one within 'reach' below) that
+        # touches neither takes the light of the ramp. Flat areas stay mid.
+        stroke = np.isin(col, lit['strokes'])
+        reach = lit['reach']
+        above = np.zeros_like(stroke)
+        below = np.zeros_like(stroke)
+        for k in range(1, reach + 1):
+            above |= shift(stroke, k, 0, False)
+            below |= shift(stroke, -k, 0, False)
+        crest = (col == lit['colour']) & above & below & ~near4(stroke)
+        out[crest] = lit['light']
     rimmed = config.get('rim', GROUPS)
     rim = edge & ~thin & np.isin(groups, [GROUPS.index(g) for g in rimmed])
+    if config.get('ink_rim'):
+        # Only drawn pixels take the rim: a black notch at the edge of a mass
+        # stays black instead of sticking out as a dark mark.
+        rim &= col > 1
     out[rim] = dark[groups[rim]]
     out[space] = 0x0F
     return out
@@ -249,15 +267,22 @@ def background_art(col, cells, config, hud):
     weight = np.array([config.get('weights', {}).get(c, 1) for c in colours], np.int64)
     fixed = tuple(config.get('palettes', ()))
     if len(fixed) == 3:
+        # Slots as given: a field can keep the slot order of its CP0031
+        # palettes, so unchanged cells keep their CHR patterns.
         palettes = list(fixed)
     else:
         palettes = fit_palettes(hist[land] * weight, colours, fixed=fixed) if colours else [()] * 3
-    palettes = [tuple(sorted(p, key=lambda c: -luminance(c))) + (0x0F,) * (3 - len(p)) for p in palettes]
+        palettes = [tuple(sorted(p, key=lambda c: -luminance(c))) for p in palettes]
+    palettes = [tuple(p) + (0x0F,) * (3 - len(p)) for p in palettes]
     slots = np.array([[0x0F, *p] for p in palettes] + [list(hud_colours)], np.uint8)
     err = colour_error(np.arange(64), slots.ravel()).reshape(64, 4, 4)
     if colours:
         per_colour = np.array([[err[c, q].min() for q in range(3)] for c in colours], np.int64)
-        attrs = ((hist * weight).astype(np.int64) @ per_colour).argmin(axis=1).astype(np.uint8)
+        total = (hist * weight).astype(np.int64) @ per_colour
+        # A block also pays for its worst colour, so that a few pixels of one
+        # material are not repainted in another material's colour.
+        worst = np.where(hist[:, :, None] > 0, per_colour[None, :, :], 0).max(axis=1)
+        attrs = (total + config.get('worst', 0) * worst).argmin(axis=1).astype(np.uint8)
     else:
         attrs = np.zeros(len(blocks), np.uint8)
     attrs[~land] = 3
@@ -281,20 +306,34 @@ def background_art(col, cells, config, hud):
 # comparison with the direct MSX conversion (CP0031); fields not listed keep
 # that conversion. 'ink' gives the NES colour of each MSX colour (its place
 # in the three-tone ramp of its material), 'dark' the rim colour of each
-# material, 'rim' the materials that get that rim (all by default), 'cracks'
+# material, 'rim' the materials that get that rim (all by default; with
+# 'ink_rim' only drawn pixels take it, never a black notch), 'cracks'
 # whether the thin black cracks inside a mass take that dark too, 'palettes'
 # the three attribute palettes (light, mid, dark), each 16x16 block taking
 # the one that draws it best, 'weights' how much a colour counts in that
-# choice.
+# choice, 'worst' how much a block pays for its worst colour, 'bands' and
+# 'lit' where the light of a ramp goes (over an MSX dither, on fold crests).
 FIELDS = {
     # Organic rock: the MSX light red dither becomes a solid pale light (36)
     # over a salmon body (26), red shade and rim (16), the black cracks of the
-    # MSX kept; the yellow
-    # bricks (38/26/16); the blue bubble walls keep white tops, cyan and a
-    # solid blue body (20/2C/12), already Gradius II in CP0031.
+    # MSX kept; the yellow bricks (38/26/16); the blue bubble walls keep white
+    # tops, cyan and a solid blue body (20/2C/12), already Gradius II in CP0031.
     1: dict(main='red', cracks=False, rim=('red', 'yellow'),
             bands=dict(body_colour=8, light_colour=9, body=0x26, light=0x36, share=2),
             ink={6: 0x16, 10: 0x38, 11: 0x38, 7: 0x2C, 5: 0x12, 4: 0x12},
             dark=dict(red=0x16, yellow=0x16, white=0x16, magenta=0x16, blue=0x02, cyan=0x02, green=0x02),
             palettes=((0x36, 0x26, 0x16), (0x20, 0x2C, 0x12), (0x38, 0x26, 0x16)), weights={0x38: 4}),
+    # Flesh walls: the salmon body (26) and red streaks (16) of CP0031, with
+    # the light (36) on the crest of each fold between two streaks and a red
+    # rim (16) around every wall; the blue chains keep white, cyan and blue; a
+    # third palette (blue, salmon, cyan) draws the blocks where a chain
+    # touches a wall, and each block is chosen by its worst colour so that
+    # neither material is repainted in the other's colours. Slots follow the
+    # CP0031 order (16 and 26 in slots 1 and 2), so the cells without a crest
+    # or a rim keep the same CHR patterns.
+    3: dict(main='red', cracks=False, rim=('red', 'yellow', 'white'), ink_rim=True,
+            lit=dict(colour=9, strokes=(6, 8), reach=3, light=0x36),
+            ink={9: 0x26, 8: 0x26, 6: 0x16, 11: 0x38, 15: 0x20, 7: 0x2C, 5: 0x12, 4: 0x12},
+            dark=dict(red=0x16, yellow=0x16, white=0x16, magenta=0x16, blue=0x02, cyan=0x02, green=0x02),
+            palettes=((0x16, 0x26, 0x36), (0x12, 0x2C, 0x20), (0x12, 0x26, 0x2C)), worst=4096),
 }
