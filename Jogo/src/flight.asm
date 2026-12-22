@@ -2777,3 +2777,7 @@ gofer_aux_end:
  base $8000
  include "gofer_movie.asm"
 late_movie_end:
+ base $c000
+latis_arms:
+ include "latis_arms.asm"
+latis_arms_end:

@@ -82,10 +82,15 @@ def db(name, values):
 
 
 GOFER_AUX_START = 0xd680
+# Data slot 28 (bank 33) is LATIS_ARMS_BANK: a whole code window that the late
+# kernel maps at $C000 (latis_arms.asm, from latis_arms to latis_arms_end). It
+# is not data storage: BankData skips it, so the data has 29 windows.
+ARMS_PAGE = 28
+LATIS_ARMS_BANK = 5+ARMS_PAGE
 
 
 def data_capacity(index):
-    return GOFER_AUX_START-0xc000 if index==29 else BANK
+    return 0 if index==ARMS_PAGE else GOFER_AUX_START-0xc000 if index==29 else BANK
 
 
 class BankData:
@@ -104,15 +109,17 @@ class BankData:
     def add(self, data):
         if len(data)>BANK:
             raise ValueError("Object crosses an 8 KiB PRG window")
-        bank=next((i for i,page in enumerate(self.pages) if len(page)+len(data)<=data_capacity(i)),len(self.pages))
+        bank=next((i for i,page in enumerate(self.pages) if i!=ARMS_PAGE and len(page)+len(data)<=data_capacity(i)),len(self.pages))
         if len(self.pages)>=27:
-            spans=[(data_capacity(i)-len(page),5+i,0xc000,page) for i,page in enumerate(self.pages)]
+            spans=[(data_capacity(i)-len(page),5+i,0xc000,page) for i,page in enumerate(self.pages) if i!=ARMS_PAGE]
             spans.extend(((0xde00 if number==1 else 0xe000)-start-len(tail),number,start,tail) for number,(start,tail) in self.tails.items())
             fits=[span for span in spans if span[0]>=len(data)]
             if fits:
                 _,number,start,page=min(fits,key=lambda s:(s[0],s[1]))
                 addr=start+len(page);page.extend(data)
                 return number,addr
+        if bank==ARMS_PAGE:
+            self.pages.append(bytearray());bank+=1
         if bank>=30 or len(data)>data_capacity(bank):
             raise ValueError(("VRC7 PRG storage exhausted",len(data),[BANK-len(q) for q in self.pages],{b:0xe000-s-len(t) for b,(s,t) in self.tails.items()}))
         if bank==len(self.pages):self.pages.append(bytearray())
@@ -123,6 +130,8 @@ class BankData:
     def fresh(self, material):
         """Open a new window with material at $C000 (score banks keep their token tables there)."""
         index=len(self.pages)
+        if index==ARMS_PAGE:
+            self.pages.append(bytearray());index+=1
         if index>=30 or len(material)>data_capacity(index):
             raise ValueError(("VRC7 PRG storage exhausted",len(material),index))
         self.pages.append(bytearray(material))
@@ -167,11 +176,13 @@ class BankData:
 
 
 def prg_space(data, aux_data, labels, prg):
-    """Free PRG per window: data windows, reserved tails of code banks, and $FF at each bank's end."""
+    """Free PRG per window: data windows, reserved tails of code banks, LATIS_ARMS_BANK and $FF at each bank's end."""
     windows=[]
     for i,page in enumerate(data.pages[:30]):
+        if i==ARMS_PAGE:continue
         used=aux_data if i==29 else len(page)
         windows.append({"bank":5+i,"used":used,"free":data_capacity(i)-used})
+    arms=labels["latis_arms_end"]-labels["latis_arms"]
     tails={}
     for bank,(start,material) in sorted(data.tails.items()):
         end=0xde00 if bank==1 else 0xe000
@@ -180,7 +191,9 @@ def prg_space(data, aux_data, labels, prg):
                           "code_end":hex(code) if code else None,"code_gap":start-code if code else None}
     trailing={str(b):BANK-len(prg[b*BANK:(b+1)*BANK].rstrip(b"\xff")) for b in range(len(prg)//BANK)}
     return {"data_free":sum(w["free"] for w in windows)+sum(t["free"] for t in tails.values()),
-            "data_windows":windows,"tails":tails,"bank_trailing_ff":trailing}
+            "data_windows":windows,"tails":tails,
+            "latis_arms":{"bank":LATIS_ARMS_BANK,"window":"0xc000-0xdfff","used":arms,"free":BANK-arms},
+            "bank_trailing_ff":trailing}
 
 
 def compile_rooms(rooms, chrrom, data):
@@ -789,6 +802,8 @@ def main():
     actor_tables+=db('motion_offset',offsets)
     # The 35 data slots precede fixed-numbered native program windows, even if compression leaves slots vacant.
     data.pages.extend(bytearray() for _ in range(35-len(data.pages)))
+    if data.pages[ARMS_PAGE]:raise ValueError(("Data in LATIS_ARMS_BANK",len(data.pages[ARMS_PAGE])))
+    inc+=f"LATIS_ARMS_BANK = {LATIS_ARMS_BANK}\n"
     inc+=f"END_CODE_BANK = {5+len(data.pages)}\nACTOR_BANK = {6+len(data.pages)}\nFORGE_BANK = {7+len(data.pages)}\nCOMBAT_BANK = {8+len(data.pages)}\n"
     inc+=f"FX_BANK = {9+len(data.pages)}\nTHIRD_BANK = {10+len(data.pages)}\nFLOW_BANK = {11+len(data.pages)}\nFIRST_LIVE_BANK = {12+len(data.pages)}\n"
     inc+=f"FIFTH_BANK = {18+len(data.pages)}\nFIFTH_SCENE = {19+len(data.pages)}\nS5_OBJECTS = {fifth_page}\n"
@@ -839,10 +854,16 @@ def main():
         (temp/"forge_tables.inc").write_text(menu_table,encoding="ascii")
         (temp/"actor_tables.inc").write_text(actor_tables,encoding="ascii")
         (temp/"briefing_tables.inc").write_text(brief_tables,encoding="ascii")
-        for name in ("gofer_movie.asm","gofer_aux.asm","gofer_music.asm","gofer_arms.asm","gofer_equipment.asm","gofer_prizes.asm","gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","late_panel.asm","late_window.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
+        for name in ("gofer_movie.asm","gofer_aux.asm","gofer_music.asm","gofer_arms.asm","gofer_equipment.asm","gofer_prizes.asm","gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","late_panel.asm","late_window.asm","latis_arms.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
             shutil.copyfile(GAME/"src"/name,temp/name)
         modules=assemble("flight.asm","flight.bin",temp)
         labels=labels_from_listing(temp/"flight.asm.lst")
+        # LATIS_ARMS_BANK: the code assembled last, at $C000, must stay in its 8 KiB window.
+        arms_size=labels['latis_arms_end']-labels['latis_arms']
+        if labels['latis_arms']!=0xc000 or not 0<=arms_size<=BANK:
+            raise ValueError(('LATIS_ARMS_BANK code outgrew its window',hex(labels['latis_arms']),hex(labels['latis_arms_end'])))
+        data.pages[ARMS_PAGE]=bytearray(modules[len(modules)-arms_size:])
+        modules=modules[:len(modules)-arms_size]
         movie_size=labels['late_movie_end']-labels['late_movie']
         sample_info=json.loads((GAME/'referencia/V5/source/music_audit.json').read_text())['samples']
         if labels['late_movie']!=0x8000 or not 0<movie_size<=min(s[0] for s in sample_info)-0xc000:
