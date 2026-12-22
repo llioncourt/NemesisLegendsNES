@@ -151,6 +151,73 @@ Por sala: 44 pares (1 408 bytes) na sala 0, 16 nas salas 1 e 3, 5 na sala 2 e 18
 
 O código desses itens já tem modelo no cartucho: o par e a fila entram pelo motor comum de setores (`s4_sector_tick`), os canhões e as escotilhas pela lógica das fases 7 e 8 (`s7_script`, `s8_installations`), os lançadores por `s4_start_nodes` com uma tabela da sala 0. Os prêmios pedem um produtor por roteiro (`p00:$5D81`), o toque que revela o prêmio escondido (tipo $19), a cadeia de cápsulas que paga 1, 2, 5, 10, 20, 50 e 100 (tabela `p01:$7563`) e o prêmio que sobe flutuando (tipo $1A).
 
+## O que mudou (depois)
+
+As salas 0 e 1 deixaram o gerador antigo (`legacy_wave`) e passaram a chamar os mesmos produtores do MSX que as fases 4 a 8 já usavam (`s4_sector_tick`, `field_open_groups`, `s3_member`), com a tabela de setores do MSX indexada pela sala. Detalhe:
+
+| Item | Antes (CP0031) | Depois | MSX |
+|---|---|---|---|
+| Atraso no começo das salas 0 e 1 | nenhum | 64 atualizações (`n1_field_tick`) | 64 quadros, `p00:$420E` |
+| Primeira tanda das salas 0 e 1 | distância 32 | distância 40 | $28 |
+| Alturas das tandas nas salas 0 e 1 | Y 176 e 32 | Y 192 e 48 | $98 e $08, mais 40 |
+| X de entrada das tandas | 240 (desenho 8 pixels à esquerda) | origem nativa 240, desenho em 248 | $F0, canto esquerdo |
+| Curva do tipo 2 | `turning_step`, limiares em Y+24, alinhamento com a nave 16 pixels fora | `s7_turner` (a das fases 7 e 8) em todas as salas | `p03:$A8B2` |
+| Espera por vaga antes de cada tanda | não havia nas salas 0 e 1 | menos de 7 objetos vivos | `p03:$A506` |
+| Produtores de setor depois de cada membro de tanda | sem espera nas salas 0 e 1 | esperam enquanto vivos + restantes passam de 11 | `p03:$A348` |
+| Sala 0, bit 2 | um andarilho pela direita, no chão, a cada 8 colunas | 8 pela esquerda (X 8), teto e chão na ordem da tabela `p03:$A640`, um a cada 92 atualizações | $70-4d, d = 5 |
+| Sala 0, bit 3 | um saltador pela direita a cada 8 colunas | 4 na linha $8F, três pela direita e o último pela esquerda, um a cada 76 atualizações | $60-4d |
+| Sala 0, bits 0 e 1 (par e fila) | não existiam | continuam desligados na tabela da sala 0, por falta de CHR | setores $60 a $17F |
+| X do par, da fila e dos andarilhos | 8 pixels à esquerda, exceto na sala 7 | 8 pixels à direita do canto do MSX em todas as salas | canto esquerdo do sprite |
+
+O código antigo saiu: `legacy_wave`, `turning_step`, o gerador de seis naves de `update_enemies`, `spawn_ground`, `field_ground_spawn` e as tabelas `legacy_sectors`, `stone_sectors` e `s4_sectors`. O fim de código dos bancos passou de $BFFE para $BFA4 no banco 4, de $DF2F para $DE9C no 41, de $DFFA para $DEA7 no 43 e de $D3FE para $D3D8 no 45: cerca de 630 bytes livres.
+
+### Como foi provado
+
+- Build: todas as auditorias passam, inclusive as das fases 4, 5, 7 e 8, que agora conferem a leitura `lda sectors,y` indexada pela sala.
+- `Jogo/src/n1_formations_audit.py` (no build, em `verificacao.json`, chave `n1_formations_audit`) relê do cartucho pronto a tabela de setores das oito fases e a compara com a do MSX (a fase 1 sem os bits 0 e 1), e confere nas instruções: a chamada das salas 0 e 1, o atraso de 64, a dificuldade 5, as alturas `s7_open_y`, o limite $80, a grade de 8, os 6 membros, a espera por menos de 7 vivos, o X $F0 com desenho em +8, a curva `s7_turner` em todas as salas, o +8 do par, da fila e dos andarilhos, e as contagens, linhas, lados e esperas dos andarilhos e saltadores.
+- `tools/n1_ares_formacoes.py` voa as salas no ares_sf com o mesmo roteiro e os mesmos comandos do `tools/ares_smoke.py` e grava cada entrada de inimigo (quadro, distância, tipo, X, Y). `tools/n1_resumo_entradas.py` resume por produtor.
+
+### Entradas medidas no ares_sf (sala 0, nave parada e sem tiro)
+
+Com `--quieto` a nave fica parada e não atira, então nenhuma entrada se perde num tiro na borda. ROM do CP0031 contra a ROM deste branch, 7 000 quadros, `tools/n1_resumo_entradas.py`:
+
+| Produtor | CP0031 | Depois | MSX, com d = 5 |
+|---|---|---|---|
+| Tandas | 12, de 32 a 120, Y 176 e 32, X 236 | 11, de 40 a 120, 6 cada, Y 192 e 48 alternando a partir de baixo, X 244 (248 menos o primeiro passo) | 11, de $28 a $78, $98 e $08 alternando a partir de baixo |
+| Andarilhos (bit 2) | pela direita, X 244, Y 184, um a cada 64 a 96 atualizações | pela esquerda, X 10 (8 mais o primeiro passo), Y 184, 184, 48, 184, 48, 48, um a cada 92 atualizações | pela esquerda, $90, $90, $08, $90, $08, $08, $90, $08, a cada $70-4d = 92 |
+| Saltadores (bit 3) | pela direita, X 244, um a cada 64 a 96 atualizações | 238 (240 menos o primeiro passo), 238, 238, depois 2 pela esquerda, um a cada 76 atualizações, e o grupo seguinte na atualização seguinte | três por $F0 e o último por $00, a cada $60-4d = 76 |
+
+Com tiro, as mesmas entradas aparecem, mas o gravador perde as que pegam a vaga de um membro abatido na própria borda direita. No CP0031 a tanda de cima entrava em Y 32 e, na gravação com tiro, nenhum membro dela foi abatido na entrada; agora entra em Y 48, a altura do MSX, e a nave, quando está no alto, abate membros já na borda.
+
+### Quadros perdidos (`qa/lag.py`, quadros sem DMA de sprites durante o voo com tiro)
+
+| Sala | Quadros de voo | CP0031 | Depois |
+|---|---|---|---|
+| 0 | 7 000 | 1 285 (18,4%) | 1 765 (25,2%) |
+| 1 | 4 000 | 1 269 (31,7%) | 1 331 (33,3%) |
+| 2 | 2 400 | 874 (36,4%) | 847 (35,3%) |
+| 3 | 2 400 | 599 (25,0%) | 530 (22,1%) |
+| 4 | 2 400 | 637 (26,5%) | 679 (28,3%) |
+| 6 | 2 400 | 877 (36,5%) | 896 (37,3%) |
+| 7 | 2 400 | 443 (18,5%) | 443 (18,5%) |
+
+Na sala 0, a diferença está toda nas distâncias $100 a $15F, onde o CP0031 tinha um andarilho ou um saltador por vez (0% a 14% de quadros perdidos) e agora há os grupos do MSX vivos ao mesmo tempo que a nave atira (33%, a mesma taxa que essa sala e as outras já têm nos trechos cheios, como $060 a $07F e $0C0 a $0FF). Com a nave parada e sem tiro, as duas ROMs perdem 0 quadros nesses trechos: o custo vem dos testes de tiro contra mais inimigos, não dos produtores. A sala 7, cujo código não mudou, dá o mesmo número nas duas ROMs.
+
+### Evidência
+
+Em `/home/claude/evidencia/n1-formacoes/` (fora do git):
+
+- `sala0_quieto.png`, `sala0_tiro.png`, `sala1_tiro.png`, `salas2a7.png`: antes e depois nos mesmos quadros (`qa/lado_a_lado.py`).
+- `base_cp30_cp31.png`: o gravador com a ROM do CP0031 reproduz pixel a pixel as capturas do `ares_smoke` do CP0030 nas salas 2 a 7 (mesmo roteiro, mesmos comandos).
+- `antes/`, `depois/`, `antes_quieto/`, `depois_quieto/`: quadros, `cCsSS_spawns.tsv` (cada entrada), `cCsSS_distance.tsv` e o log de E/S de cada sala. `depois/n1_v2.nes` é a ROM final; as salas 2 a 7 foram gravadas com `n1_v1.nes`, que só difere na rotina das salas 0 e 1.
+
+## O que não foi feito
+
+- Tudo o que pede desenho novo nas salas sem CHR livre (tabela acima): o par e a fila da fase 1, os canhões das fases 1 a 4 e 9 a 12, as escotilhas das fases 1, 2 e 4, os cinco lançadores da fase 1 e os prêmios das fases bônus. A conta de pares por sala foi passada ao agente de espaço.
+- O atraso de 64 atualizações no começo da fase vale nas salas 0, 1 e 7; nas salas 2 a 6 os produtores começam na primeira coluna.
+- A dificuldade continua fixa em 5 nas fases 1 a 4 (o MSX usa fase menos um, mais um por míssil, Option e escudo). Mudar isso é mudar uma regra que o cartucho já tem, então fica para o dono decidir.
+- No MSX, explosões e cápsulas ocupam as mesmas 12 vagas dos inimigos e contam na espera por vaga das tandas; no cartucho elas têm tabelas próprias, então as tandas acham vaga um pouco mais cedo.
+
 ## Tabelas completas do MSX
 
 Geradas por `python tools/n1_formacoes.py`.
