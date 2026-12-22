@@ -3,6 +3,7 @@ from functools import lru_cache
 import heapq
 import math
 import numpy as np
+from hud import panel_palette
 from assets import RGB, cartridge, pack_columns, packed_tile
 from enemy_art import book, formation
 from flight_combat import opaque
@@ -93,7 +94,7 @@ def sky(room):
         y=rows[x&31]
         tiles[y,x]=1+(x&1);codes_grid[y,x]=codes[x&1]
     room.update(width=width,grid=codes_grid.tolist(),columns=pack_columns(tiles,np.zeros((11,(width+1)//2),np.uint8),np.zeros_like(tiles)),
-                chr=(bytes(16)+b''.join(patterns)).ljust(4096,b'\0'),palette=bytes([15,*colors,15])*4)
+                chr=(bytes(16)+b''.join(patterns)).ljust(4096,b'\0'),palette=bytes([15,*colors,15])*3+panel_palette())
     # With the fixed boss camera, the dot may be anywhere inside a tile.
     # Reserve immutable versions for all eight horizontal subpixel phases.
     variants=[]
