@@ -1,9 +1,11 @@
 """Read the opening field, ship and both HUD rows directly from the assembled cartridge."""
+import re
 import struct
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from assets import RGB, tiles_nes
+from assets import RGB, cartridge, tiles_nes
 from hud import field_hud, g2_panel, score_line, SLOT_TILES, ICON, DIGIT0
 
 
@@ -98,8 +100,28 @@ def verify_opening(rom, labels, end_bank, out):
         raise ValueError("Panel tile IDs overlap the field")
     if read(end_bank+1,"hud_slot_tiles",32)!=bytes(t for cell in SLOT_TILES for t in cell) or read(end_bank+1,"hud_line",28)!=score_line(1):
         raise ValueError("Gradius II meter cells or score line in PRG")
-    if read(34,"lat_panel_line",28)!=score_line(1) or read(36,"lat_meter_row",24)!=bytes(t for cell in SLOT_TILES[:6] for t in cell):
+    if read(end_bank+3,"lat_panel_line",28)!=score_line(1) or read(36,"lat_meter_row",24)!=bytes(t for cell in SLOT_TILES[:6] for t in cell):
         raise ValueError("Salamander panel rows differ from the Gradius II panel")
+    # The late panel split writes the address high byte as 0: with $20,
+    # address bit 13 is fine Y bit 1 and the panel came out 2 lines high.
+    late=rom[16+36*8192:16+37*8192]
+    equate=re.search(r"^lat_panel_lo=\$([0-9a-fA-F]{4})",(Path(__file__).parent/"latis.asm").read_text(),re.M)
+    lo=struct.pack("<H",int(equate.group(1),16))
+    if late.count(bytes.fromhex("a9002c02208d0620ad")+lo)!=1 or bytes.fromhex("a9202c02208d0620ad")+lo in late:
+        raise ValueError("The late panel split must start the panel at fine Y 0")
+    # Salamander points, units of 100 points (the MSX shows two more zeros),
+    # read back from bank 36 against the MSX cartridge: the ld de,nnnn
+    # (BCD) of each scoring site of the disassembly. Enemy shot down
+    # p02:8C8D, capsule p02:97F8, boss p02:9C22, stage 7 core p12:A065.
+    _,msx=cartridge("MSX","salamander")
+    def msx_points(page,address):
+        at=page*8192+(address&8191)
+        if msx[at]!=0x11:raise ValueError(("Not ld de,nnnn in the MSX",page,hex(address)))
+        return int(f"{msx[at+1]|msx[at+2]<<8:x}")
+    expected=[msx_points(2,0x8c8d),msx_points(2,0x97f8),msx_points(2,0x9c22),msx_points(12,0xa065)]
+    points=list(struct.unpack("<4H",read(36,"lat_points",8)))
+    if points!=expected or expected!=[1,5,100,500]:
+        raise ValueError(("Salamander points differ from the MSX",points,expected))
     builder=read(end_bank+1,"build_meter",labels["hud_bcd"]-labels["build_meter"])
     blink=bytes.fromhex("a555f005ad84072908")
     if not builder.startswith(blink) or bytes.fromhex("bd")+struct.pack("<H",labels["hud_slot_tiles"]) not in builder:
@@ -166,4 +188,5 @@ def verify_opening(rom, labels, end_bank, out):
     Image.fromarray(frame).resize((512,480),Image.Resampling.NEAREST).save(out/"inicio-nemesis.png")
     return {"level":"Nemesis 1","stars":len(stars),"visible_stars":int(visible_stars),"ship_anchor":list(pos),"ship_pixels":int(visible.sum()),
             "meter_rows":[28,29],"resident_hud_glyphs":64,"checked_chr_configurations":len(maps),
-            "horizontal_irq_only":True,"validation":"compiled PRG/CHR readback"}
+            "horizontal_irq_only":True,"validation":"compiled PRG/CHR readback",
+            "salamander_points_units_of_100":dict(kill=points[0],capsule=points[1],boss=points[2],core=points[3])}

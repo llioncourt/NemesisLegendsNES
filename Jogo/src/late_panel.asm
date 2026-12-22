@@ -1,0 +1,164 @@
+; Salamander score code that runs at $C000 in COMBAT_BANK (LATE_SCORE_BANK),
+; out of the full bank 36, with the template of the panel's score line.
+
+; The Gradius II score line of the Salamander panel, columns 2-29.
+lat_panel_line:
+ db $c1,$d9,0,$c0,$c0,$c0,$c0,$c0,$c0,$c0,0,0,$d1,$d2,0
+ db $dc,$cc,$d8,$db,$ce,0,$c0,$c0,$c0,$c0,$c0,$c0,$c0
+
+; Once a frame (lat_frame). The points of the frame wait in lat_gain, in
+; units of 100 per pilot, and go into the score up to 8 units a frame. The
+; first pilot's score is score_bcd, the one of the first two chapters, and
+; the record is theirs too (high_bcd).
+lat_score_tick:
+ ldx #1
+@pilot:
+ lda lat_gain_lo,x
+ ora lat_gain_hi,x
+ beq @next
+ lda #8
+ sta lat_score_steps
+@step:
+ lda lat_gain_lo,x
+ bne @low
+ dec lat_gain_hi,x
+@low:
+ dec lat_gain_lo,x
+ jsr lat_hundred
+ lda lat_gain_lo,x
+ ora lat_gain_hi,x
+ beq @counted
+ dec lat_score_steps
+ bne @step
+@counted:
+ jsr lat_record
+ inc lat_score_dirty
+@next:
+ dex
+ bpl @pilot
+ lda lat_score_dirty
+ beq @done
+ jsr lat_score_text
+@done:
+ rts                             ; never switch $9000 here: this code runs there
+
+; Y = 0 or 3: the first byte of pilot X's score (score_bcd or lat_score2).
+lat_score_at:
+ txa
+ beq @first
+ lda #3
+@first:
+ tay
+ rts
+
+; Pilot X (kept) + 100 points. The score is packed BCD in units of 10
+; points (the panel adds the last 0), so 100 points are $10 in byte 0. It
+; stops at 9 999 990, as the MSX stops at its last digits.
+lat_hundred:
+ jsr lat_score_at
+ lda #3
+ sta lat_score_n
+ lda #$10
+@byte:
+ clc
+ adc score_bcd,y
+ sta lat_score_tmp
+ and #$0f
+ cmp #$0a
+ lda lat_score_tmp
+ bcc @tens
+ adc #5                          ; carry set: + 6
+@tens:
+ cmp #$a0
+ bcc @store
+ sbc #$a0
+ sta score_bcd,y
+ iny
+ lda #1
+ dec lat_score_n
+ bne @byte
+ lda #$99
+ dey
+ sta score_bcd,y
+ dey
+ sta score_bcd,y
+ dey
+@store:
+ sta score_bcd,y
+ rts
+
+; Pilot X (kept): a higher score becomes the record. From the top byte, the
+; first byte that differs decides; bytes above it are equal, so only that
+; byte and the ones below it are copied.
+lat_record:
+ txa
+ pha
+ jsr lat_score_at
+ iny
+ iny
+ ldx #2
+@compare:
+ lda score_bcd,y
+ cmp high_bcd,x
+ bcc @done
+ bne @copy
+ dey
+ dex
+ bpl @compare
+ bmi @done
+@copy:
+ lda score_bcd,y
+ sta high_bcd,x
+ dey
+ dex
+ bpl @copy
+@done:
+ pla
+ tax
+ rts
+
+; Row 7 columns 5-29 for gofer_hud_upload: the first pilot's score and
+; the record over the template line. X is not kept.
+lat_score_text:
+ ldx #24
+@copy:
+ lda lat_panel_line+3,x
+ sta lat_score_row,x
+ dex
+ bpl @copy
+ ldy #0
+ ldx #2
+@score:
+ lda score_bcd,x
+ jsr @pair
+ dex
+ bpl @score
+ ldy #18
+ ldx #2
+@high:
+ lda high_bcd,x
+ jsr @pair
+ dex
+ bpl @high
+ lda #0
+ sta lat_score_dirty
+ lda #25                         ; the row 7 upload sends the line from now on
+ sta lat_text_end
+ lda #1
+ sta gofer_hud_pending
+ rts
+@pair:
+ pha
+ lsr a
+ lsr a
+ lsr a
+ lsr a
+ ora #$c0
+ sta lat_score_row,y
+ pla
+ and #$0f
+ ora #$c0
+ sta lat_score_row+1,y
+ iny
+ iny
+ rts

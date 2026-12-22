@@ -324,7 +324,7 @@ lat_drift:
  lda lat_ay,x
  clc
  adc #8
- cmp #176
+ cmp lat_out_limit
  bcs lat_remove
  sta lat_ay,x
  rts
@@ -355,7 +355,7 @@ lat_fly_down:
  lda lat_ay,x
  clc
  adc #2
- cmp #176
+ cmp lat_out_limit
  bcs lat_remove
  sta lat_ay,x
  rts
@@ -533,9 +533,15 @@ lat_shot_impact:
  inc fx_request+SND_03
  lda lat_face,x
  and #$c0
- beq @hit
+ beq @score
  lda #$81
  sta lat_kind,x
+@score:
+ ldy lat_cursor                  ; the pilot of the shot
+ lda lat_owner,y
+ tay
+ ldx #LAT_KILL
+ jsr lat_gain
 @hit:
  sec
  rts
@@ -608,7 +614,8 @@ lat_collect:
  inc fx_request+SND_07
  lda #0
  sta lat_kind,x
- rts
+ ldx #LAT_CAPSULE
+ jmp lat_gain
 @next:
  dey
  bpl @pilot
@@ -623,7 +630,7 @@ lat_draw_actors:
  lda lat_ax,x
  sta obj_x
  lda lat_ay,x
- cmp #168
+ cmp lat_draw_limit
  bcs @next
  sta obj_y
  lda lat_kind,x
