@@ -122,6 +122,28 @@ def verify_opening(rom, labels, end_bank, out):
     points=list(struct.unpack("<4H",read(36,"lat_points",8)))
     if points!=expected or expected!=[1,5,100,500]:
         raise ValueError(("Salamander points differ from the MSX",points,expected))
+    # Nemesis 3 points, same units and table, against its disassembly (one
+    # pilot, late_score.asm): enemy p01:6533, red capsule p01:6A0D, blue
+    # capsule p01:6A22, boss p01:6BCD, each part of boss 0x0E p05:BC40; boss
+    # 0x0E itself none (p01:6BC5 sub 0Eh). Extra life every 100 000 points,
+    # as lat_extend_check: the first at $10 in the 10 000 byte (p00:48B1 ld
+    # hl,0010h), $10 more each time (p00:4944 add a,10h).
+    _,n3=cartridge("MSX","nemesis3")
+    def n3_bytes(page,address,size):
+        at=page*8192+(address&8191)
+        return n3[at:at+size]
+    def n3_points(page,address):
+        b=n3_bytes(page,address,3)
+        if b[0]!=0x11:raise ValueError(("Not ld de,nnnn in the Nemesis 3",page,hex(address)))
+        return int(f"{b[1]|b[2]<<8:x}")
+    n3_points_msx=[n3_points(1,0x6533),n3_points(1,0x6a0d),n3_points(1,0x6a22),n3_points(1,0x6bcd),n3_points(5,0xbc40)]
+    if n3_points_msx!=[points[0],points[1],points[1],points[2],points[2]]:
+        raise ValueError(("Nemesis 3 points differ from the MSX",n3_points_msx,points))
+    if n3_bytes(1,0x6bc5,2)!=bytes([0xd6,0x0e]) or n3_bytes(0,0x48b1,3)!=bytes([0x21,0x10,0]) or n3_bytes(0,0x4944,2)!=bytes([0xc6,0x10]):
+        raise ValueError("Nemesis 3 boss or extra life bytes moved")
+    capsule=read(35,"gofer_capsule_tick",labels["gofer_capsule_draw"]-labels["gofer_capsule_tick"])
+    if read(3,"lat_part_score",5)[3:]!=bytes([0xc9,0x0e]) or read(35,"gofer_defeat",3)!=jsr("gofer_kill_score") or capsule.count(jsr("gofer_capsule_score"))!=2:
+        raise ValueError("Nemesis 3 scoring calls")
     # Salamander gauge rules (LATIS_ARMS_BANK), read back against the MSX: the
     # speed box full at 7 (p02:897D cp 7), F.FIELD 10 hits (p02:8A9B ld
     # (iy+22h),10), options 4 with one pilot and 3 with two (p02:8A57 ld c,3;
@@ -204,4 +226,5 @@ def verify_opening(rom, labels, end_bank, out):
     return {"level":"Nemesis 1","stars":len(stars),"visible_stars":int(visible_stars),"ship_anchor":list(pos),"ship_pixels":int(visible.sum()),
             "meter_rows":[28,29],"resident_hud_glyphs":64,"checked_chr_configurations":len(maps),
             "horizontal_irq_only":True,"validation":"compiled PRG/CHR readback",
-            "salamander_points_units_of_100":dict(kill=points[0],capsule=points[1],boss=points[2],core=points[3])}
+            "salamander_points_units_of_100":dict(kill=points[0],capsule=points[1],boss=points[2],core=points[3]),
+            "nemesis3_points_units_of_100":dict(kill=n3_points_msx[0],red_capsule=n3_points_msx[1],blue_capsule=n3_points_msx[2],boss=n3_points_msx[3],boss_0e_part=n3_points_msx[4])}

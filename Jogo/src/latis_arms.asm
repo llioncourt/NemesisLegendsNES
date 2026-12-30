@@ -21,6 +21,8 @@
 ; Once a frame (lat_frame), both pilots: the MSX new ship (p00:5D34) when
 ; lat_main is 0 (start of the chapter, or the pilot was lost), then button A.
 lat_arms_tick:
+ lda gofer_on                    ; the Nemesis 3 has its own (gofer_arms.asm)
+ bne @done
  ldx two_players
 @pilot:
  stx lat_arms_x
@@ -52,6 +54,7 @@ lat_arms_tick:
 @next:
  dex
  bpl @pilot
+@done:
  rts
 
 ; p00:5D34: the chosen box goes back to the first (if there was one), speed

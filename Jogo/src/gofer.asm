@@ -355,7 +355,7 @@ gofer_frame:
 @draw:
  jsr gofer_render
  jsr gofer_gate
- dw lat_publication
+ dw lat_present                  ; publication, then the score of the frame
  lda #1
  sta ready
  jmp gofer_frame

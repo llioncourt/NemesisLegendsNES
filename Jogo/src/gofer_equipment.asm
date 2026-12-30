@@ -9,7 +9,7 @@ gofer_levels=$63c0
 gofer_last_life=$63c8
 gofer_hud_pending=$6120
 gofer_footer_regs=$6121
-gofer_hud_text=$6140
+gofer_hud_text=$613f              ; 25 bytes: the slot name (18) or the score line, before gofer_trail_x
 
 gofer_restore_gear:
  lda lat_inventory+14
@@ -317,9 +317,7 @@ gofer_prepare_hud:
  ldx #GOFER_BANK
  ldy #17
  jsr fixed_far_copy
- lda #1
- sta gofer_hud_pending
- rts
+ jmp gofer_name_ready            ; row 5, then the score line (late_score.asm)
 
 ; RC-764 p26:680B selects the loadout, shield and Multiple in that order.
 ; Configuration operates on the two NES Life Force pilot graphics.

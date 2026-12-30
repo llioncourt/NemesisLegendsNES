@@ -72,6 +72,7 @@ gofer_leave_group:
  rts
 
 gofer_defeat:
+ jsr gofer_kill_score            ; MSX p01:6533: 1 (100 points), X kept
  ldy gofer_group_of,x
  bmi @effect
  lda gofer_group_left,y
@@ -131,6 +132,7 @@ gofer_capsule_tick:
  sta gofer_special
  rts
 @advance:
+ jsr gofer_capsule_score         ; MSX p01:6A0D: 5 (500 points)
  inc gofer_cursor
  lda gofer_cursor
  cmp #GOFER_METER_SIZE+1
@@ -153,6 +155,7 @@ gofer_capsule_tick:
  sta lat_kind,x
  rts
 @smart:
+ jsr gofer_capsule_score         ; MSX p01:6A22: 5, then 1 for each enemy
  ldx #11
 @blast:
  ldy lat_kind,x

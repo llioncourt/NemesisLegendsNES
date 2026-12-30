@@ -45,20 +45,23 @@ lat_window_table:
  ; (owner's decision, 22/12/2026).
  db 168,208,168
  db 176,216,176
- ; Row 7 text that gofer_hud_upload sends: Salamander, the score line from
- ; column 5 (25 tiles); Nemesis 3, the marked slot's name from column 7.
- db $e5,$e5,$e7
- db 0,0,18                       ; Salamander: lat_score_text sets 25
+ ; The text that gofer_hud_upload sends first: the Salamander score line
+ ; from row 7 column 5 (lat_score_text sets 25 tiles); the Nemesis 3 slot
+ ; name on row 5 from column 7 (18 tiles, gofer_name_ready).
+ db $e5,$e5,$a7
+ db 0,0,18
 
 
 ; Page B, as the Nemesis screen: rows 0-4 continue the floor below the map
 ; window (lines 168-207), row 5 is blank, row 6 holds the lives and the
 ; meter (line 224) and row 7 the score line (line 232), in Gradius II tiles.
-; The Salamander score line: "1P" here, the rest from lat_score_text (the
-; first lat_score_tick of the field), sent by gofer_hud_upload.
+; The score line: "1P" here, the rest from lat_score_text (the first
+; lat_score_tick of the field), sent by gofer_hud_upload. The Nemesis 3
+; (approved panel, 22/12/2026) has the same score line, its marked slot's
+; name on row 5 (line 216), and builds row 6 itself (gofer_prepare_hud).
 lat_meter:
  lda gofer_on
- bne @footer_attrs
+ bne @gauge
  lda lat_stage                   ; the first field starts the MSX gauge
  cmp #1
  bne @gauge
@@ -77,8 +80,11 @@ lat_meter:
  lda #0
  sta lat_score_row               ; until the line is built, one blank tile
  inc lat_score_dirty
+ lda gofer_on
+ bne @one_p
  jsr lat_panel_build
  jsr gofer_hud_upload
+@one_p:
  lda #$83
  sta $e000
  lda #$20
@@ -89,13 +95,15 @@ lat_meter:
  sta $2007
  lda #$d9
  sta $2007
-@footer_attrs:
  lda #$23
  sta $2006
  lda #$c8
  sta $2006
  ldx #8
  lda #$f0                       ; rows 6 and 7 use the panel palette
+ ldy gofer_on
+ beq @color
+ lda #$ff                       ; Nemesis 3: rows 4 and 5 too, for the name
 @color:
  sta $2007
  dex

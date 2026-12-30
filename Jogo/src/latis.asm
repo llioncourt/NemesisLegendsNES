@@ -67,9 +67,9 @@ lat_draw_limit=$6138             ; actors from this y down are not drawn
 lat_out_limit=$6139              ; actors moving down are removed here
 LATE_WINDOW_BANK=ACTOR_BANK      ; late_window.asm, at $C000
 LATE_SCORE_BANK=COMBAT_BANK      ; late_panel.asm, at $C000
-lat_text_at=$613a                ; low byte of the row 7 text in page B
+lat_text_at=$613a                ; low byte of the page B text that gofer_hud_upload sends
 lat_text_end=$613b               ; its length
-lat_score_row=$6140              ; Salamander: row 7 columns 5-29 (gofer_hud_text in Nemesis 3)
+lat_score_row=gofer_hud_text     ; the score line, row 7 columns 5-29 (25 bytes to $6157)
 lat_score2=score_bcd+3           ; second pilot's score, units of 10 points like score_bcd
 lat_gain_lo=$428                 ; points waiting for the score, units of 100, per pilot
 lat_gain_hi=$42a
@@ -173,18 +173,18 @@ lat_pilot_shape:
  jmp lat_ship_pose
 ; Salamander row 6: first pilot's lives, then the Gradius II meter.
 lat_panel_build:
- lda gofer_on
- bne @done                       ; the fourth chapter builds its own row
  jsr lat_panel_lives
+ lda gofer_on
+ bne @send                       ; the fourth chapter builds its own meter
  ldx #23
 @meter:
  lda lat_meter_row,x
  sta lat_panel_row+4,x
  dex
  bpl @meter
+@send:
  lda #1
  sta gofer_hud_pending
-@done:
  rts
 
 ; Nemesis 3 slot X (0-7) as three Gradius II cells, state in gofer_index:
@@ -453,8 +453,9 @@ lat_panel_lives:
  sta lat_panel_row+3
  rts
 
-; Row 6 and, in the fourth chapter, the name of the marked slot on row 7,
-; uploaded to page B in a quiet VBlank.
+; Row 6, then the text of gofer_hud_text at lat_text_at: the score line on
+; row 7 (lat_score_text) or, in the fourth chapter, the marked slot's name on
+; row 5 (gofer_name_ready). Uploaded to page B in a quiet VBlank.
 gofer_hud_upload:
  lda gofer_hud_pending
  beq @done
@@ -475,7 +476,7 @@ gofer_hud_upload:
  inx
  cpx #28
  bcc @meter
- lda #$20                        ; row 7: the score line (Salamander) or the
+ lda #$20                        ; row 7: the score line, or row 5: the
  sta $2006                       ; marked slot's name (Nemesis 3)
  lda lat_text_at
  sta $2006
@@ -1198,16 +1199,22 @@ lat_frame:
  jsr lat_actors
 @present:
  jsr lat_oam
- jsr lat_publication
- lda #LATE_SCORE_BANK            ; points of this frame into the score
- sta $9000
- jsr lat_score_tick
- lda #LATIS_ARMS_BANK            ; the gauge of the MSX
- sta $9000
- jsr lat_arms_tick
+ jsr lat_present
  lda #1
  sta ready
  jmp lat_frame
+
+; Once a frame in both chapters (gofer_frame comes through gofer_gate, which
+; maps bank 35 again): the publication, the points of this frame into the
+; score, and the gauge of the MSX (the Salamander only).
+lat_present:
+ jsr lat_publication
+ lda #LATE_SCORE_BANK
+ sta $9000
+ jsr lat_score_tick
+ lda #LATIS_ARMS_BANK
+ sta $9000
+ jmp lat_arms_tick
 
 ; A scoring event of the MSX (lat_points, units of 100 points). X = event
 ; times 2, Y = pilot. lat_score_tick moves the points into the score.

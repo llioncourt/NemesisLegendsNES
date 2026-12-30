@@ -339,6 +339,7 @@ lat_part_hit:
  bcc @miss
  dec lat_part_hp,x
  bne @hit
+ jsr lat_part_score              ; the parts of MSX boss 0x0E (Nemesis 3), X kept
  lda lat_part_x,x
  sta lat_boss_x
  jsr lat_part_position
@@ -370,18 +371,7 @@ lat_part_hit:
  jsr lat_select_view
  jmp @hit
 @defeat:
- lda gofer_on                    ; Nemesis 3 also ends its bosses here, but
- bne @burst                      ; its lat_owner is the emitter, not a pilot
- ldy lat_cursor                  ; the pilot of the shot
- lda lat_owner,y
- tay
- ldx #LAT_BOSS
- lda lat_boss_id
- cmp #9
- bcc @award
- ldx #LAT_CORE                   ; bosses 9 and 10: the stage 7 core
-@award:
- jsr lat_gain
+ jsr lat_boss_score              ; late_score.asm: both chapters end bosses here
 @burst:
  lda #LAT_BURST_TIME
  sta lat_boss_burst

@@ -20,6 +20,7 @@ live_shadow_list:
  include "factory_video.asm"
  include "ruins_bridge.asm"
  include "cinema_bridge.asm"
+ include "late_score.asm"
  pad $a000,$ff
  jmp game_boot
 live_copy:

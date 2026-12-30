@@ -1,12 +1,13 @@
-; Salamander score code that runs at $C000 in COMBAT_BANK (LATE_SCORE_BANK),
-; out of the full bank 36, with the template of the panel's score line.
+; Salamander and Nemesis 3 score code that runs at $C000 in COMBAT_BANK
+; (LATE_SCORE_BANK), out of the full bank 36, with the template of the
+; panel's score line.
 
 ; The Gradius II score line of the Salamander panel, columns 2-29.
 lat_panel_line:
  db $c1,$d9,0,$c0,$c0,$c0,$c0,$c0,$c0,$c0,0,0,$d1,$d2,0
  db $dc,$cc,$d8,$db,$ce,0,$c0,$c0,$c0,$c0,$c0,$c0,$c0
 
-; Once a frame (lat_frame). The points of the frame wait in lat_gain, in
+; Once a frame (lat_present, both chapters). The points of the frame wait in lat_gain, in
 ; units of 100 per pilot, and go into the score up to 8 units a frame. The
 ; first pilot's score is score_bcd, the one of the first two chapters, and
 ; the record is theirs too (high_bcd).
@@ -39,6 +40,12 @@ lat_score_tick:
  bpl @pilot
  lda lat_score_dirty
  beq @done
+ lda gofer_hud_pending           ; the Nemesis 3 slot name shares the buffer:
+ beq @build                      ; while it waits for its upload (row 5),
+ lda lat_text_at                 ; the score line waits too
+ cmp #$e5
+ bne @done
+@build:
  jsr lat_score_text
 @done:
  rts                             ; never switch $9000 here: this code runs there
@@ -120,7 +127,9 @@ lat_record:
 
 ; Pilot X (kept): the MSX extra life (p00:5970-59C7): the next one is 100 000
 ; points above the last (p00:5988 adds $10 to the score's 10 000 byte), up
-; to 99 lives. lat_extend is that 100 000 in BCD, byte 2 of the score.
+; to 99 lives. lat_extend is that 100 000 in BCD, byte 2 of the score. The
+; Nemesis 3 has the same rule: the first at $10 in its 10 000 byte (p00:48B1),
+; $10 more each time (p00:4943), no more past 99 lives (p00:497B).
 lat_extend_check:
  jsr lat_score_at
  lda score_bcd+2,y
@@ -150,7 +159,7 @@ lat_extend_check:
  rts
 
 ; Row 7 columns 5-29 for gofer_hud_upload: the first pilot's score and
-; the record over the template line. X is not kept.
+; the record over the template line, in both chapters. X is not kept.
 lat_score_text:
  ldx #24
 @copy:
@@ -174,7 +183,9 @@ lat_score_text:
  bpl @high
  lda #0
  sta lat_score_dirty
- lda #25                         ; the row 7 upload sends the line from now on
+ lda #$e5                        ; row 7 from column 5, 25 tiles
+ sta lat_text_at
+ lda #25
  sta lat_text_end
  lda #1
  sta gofer_hud_pending
