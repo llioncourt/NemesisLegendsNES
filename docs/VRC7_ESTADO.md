@@ -138,10 +138,37 @@ Ordem de trabalho:
 3. Painel, placar e altura de campo únicos nos quatro capítulos, com o painel do *Gradius II*.
 4. Redesenho por capítulo no guia de estilo do *Gradius II* (paletas de sprite 20/22/02, 20/27/16, 20/12/16; três tons por objeto; contorno escuro colorido; sem antisserrilhado). Os lotes já feitos na linha MMC5 (pacote de estado de 29/10) servem de base para o *Nemesis 3* e para os objetos de NES.
 
+## Onde parou (22/12, 18h08: o dono mandou parar)
+
+A ROM jogável é a CP0045 (`7f1e9f8`, sha256 `b2eb03d6…`). Já estão nela, além do que a tabela acima lista: as formações do primeiro Nemesis vindas do MSX (CP0039), o espaço (CP0040, CP0043, CP0045), a tela e o painel únicos (CP0041, CP0044), o placar do Salamander com os pontos do MSX (CP0044), a vida extra do MSX a cada 100 000 pontos e os canhões do campo 2 do Salamander com o desenho do MSX (CP0045).
+
+### Branches com trabalho fora da vrc7-n8
+
+| Branch | Commit | O que tem |
+|---|---|---|
+| `vrc7/tela` | `507ae45` | `1f7962d`: etapa 1 das armas do Salamander (medidor do MSX para os dois jogadores, a cápsula anda a casa, A ativa, B atira, SPEED e F.FIELD funcionam; RIPPLE, LASER, 2WAY-B e options ainda não). Build com todas as auditorias, quadros perdidos sem mudança. `507ae45`: placar do Nemesis 3 pela metade, **não montado**. |
+| `vrc7/canhoes` | `1db2934` | Mira dos canhões do Salamander como no MSX e o desenho do MSX no campo 1, **não montado** (descrição no commit). |
+| `vrc7/n1-formacoes-cp45` | `4f06ee7` | Sobre a CP0045: dificuldade do MSX nas fases 1 a 4 do primeiro Nemesis (`6a69cbc`) e a colisão dos tiros mais barata (`506def1`), mais as notas em `docs/vrc7/n1-formacoes.md`. Não revisado. A `vrc7/n1-formacoes` (`95aee70`) é a versão antiga, de antes do rebase. |
+| `vrc7/arte-n3-campos-2a10` | `0d4b4d8` | Rascunho dos campos 2 a 10 do Nemesis 3 no padrão Gradius II. Não aprovado. |
+| `vrc7/tela-c` | `6dbb427` | Experimento: janela de 26 linhas no Salamander com o corte na linha 208. Não usado. |
+| `vrc7/espaco-chr` | `66cf5a9` | Só documentação: ganho medido dos passos estruturais de CHR. |
+
+### CHR do $C010 nos campos do Salamander (plano em `vrc7/canhoes`)
+
+O kernel tardio só lê no $C010 as poses da nave (`lat_ship_pose`): os pares 0 a 9 da página 33 nos campos horizontais e o par 0 da 37 nos verticais. As páginas livres 29 e 65 entram no lugar delas, gravadas no fim do build para não mexer no atlas nem nas imagens do Nemesis 3:
+- página 29 (horizontal): slots 0-19 nave, 20-31 canhões do campo 1, 32-63 livres para options e mísseis;
+- página 65 (vertical): slots 0-1 nave, 2-3 canhão do campo 2, 4-15 livres para options e mísseis, 16-63 o painel de 2 jogadores ($D0-$FF no $B010 do corte do painel).
+
 ## O que falta, em ordem
 
-1. **Formações do primeiro Nemesis.** O LEIA-ME do Codex registra que faltam formações inimigas e encontros intermediários. É preciso comparar a tabela de ondas do MSX, fase a fase, com o que o cartucho já monta.
-2. **Espaço no cartucho.** Pré-requisito do painel único e do redesenho: o PRG não tem mais nenhum fragmento livre de 16 bytes (tirar o rabo de 32 bytes do banco 35 já esgota o armazenamento).
-3. **Painel, placar e altura de campo únicos**, incluindo a faixa preta embaixo do campo do Salamander.
-4. **Redesenho no padrão Gradius II.** Em 22/12 as frentes em paralelo pararam no limite semanal de uso antes de entregar. Ficaram rascunhos não verificados nas branches `vrc7/arte-n1n2` (`g2_terrain.py`, restilo de terreno do Nemesis e do Nemesis 2) e `vrc7/arte-sal` (`latis_style.py`, tinta Gradius II dos campos do Salamander, com o voto de um padrão por caractere do MSX para não gastar tiles).
-5. **Teste no N8 físico:** taxa de quadros, áudio do VRC7 e save. Só o dono pode fazer. Na CP0031 a espera fixa de cada faixa custa uns 410 ciclos por quadro no Nemesis 3; vale observar se alguma cena carregada passou a perder quadro.
+1. **Placar do Nemesis 3** (aprovado pelo dono em 22/12, imagem `APROVAR_nemesis3_placar.png`): nome da casa marcada na linha 216, placar na 232, pontos do MSX, e a vida extra por pontos do MSX também no Nemesis 3. Continuar de `vrc7/tela`.
+2. **Armas do Salamander** ("Portar as armas", decidido em 22/12): RIPPLE, LASER, 2WAY-B e options sobre a etapa 1. No jogo normal do MSX (IY+10 = 0) só aparecem 2WAY-B, RIPPLE, LASER, options e F.FIELD. Os tiros, RIPPLE, LASER e F.FIELD já estão nas páginas da nave (`player_art`); options e mísseis vão nos slots livres das páginas 29 e 65.
+3. **Painel de 2 jogadores**: o do Salamander do NES como está, um medidor por jogador; a cápsula anda a casa de quem pegou e esse jogador ativa (regra do MSX, decidido em 22/12).
+4. **Canhões do Salamander**: mira do MSX nos campos 1 e 2 e o desenho do MSX no campo 1. O do campo 2 foi aprovado em 22/12. Continuar de `vrc7/canhoes`.
+5. **Dificuldade do Salamander pela regra do MSX** (decidido em 22/12): o rank 0xE64F começa em fases jogadas / 2, sobe a cada arma ativada (até 15), adianta as ondas, encurta a recarga dos canhões (tabelas p02:818E e p02:819E), acelera as balas (0x60 + 2 x rank, até 0x70, espalhadas a partir de 7) e traz ondas extras a partir de 10 (`docs/STAGES_AND_RULES.md`). No port `lat_rank` fica em 0.
+6. **Tiros dos inimigos do Salamander pela regra do MSX** (decidido em 22/12): bala na direção exata do jogador (p01:74C5, tabela p01:763A, velocidades p01:773A), alvo alternando entre os dois jogadores (p01:74B4), sem tiro com o jogador colado (f00e) e canhão sem tiro com o jogador atrás da parede (p02:80F5). No port (`lat_enemy_fire`) as balas só andam na diagonal, miram só o jogador 1 e o canhão atira a cada 64 quadros.
+7. **Dificuldade do MSX nas fases 1 a 4 do primeiro Nemesis** ("Regra do MSX") e a colisão otimizada: revisar e integrar `vrc7/n1-formacoes-cp45`.
+8. **Cenários no padrão Gradius II** que ainda são conversão direta: Nemesis 3 campos 2 a 11, Salamander campos 2 e 4 a 7, terreno do Nemesis e do Nemesis 2. Precisam de luz à mão e de CHR; cada um passa pela aprovação do dono (uma imagem ANTES/DEPOIS no mesmo quadro, dentro da pergunta).
+9. **CHR é o gargalo** dos itens das formações, dos inimigos do Salamander e das figuras aproximadas do Nemesis 3. A ideia do Big Core em `docs/vrc7/espaco.md` libera umas duas páginas.
+10. **Filmes**: só 58,9% das trocas de CHR caem no apagamento horizontal (os campos estão em 96,2%).
+11. **Teste no N8 físico:** taxa de quadros, áudio do VRC7 e save. Só o dono pode fazer.
