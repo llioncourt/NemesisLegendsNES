@@ -641,19 +641,13 @@ lat_draw_actors:
  lsr a
  lsr a
  cpy #3
- bne @gun
- lda lat_phase,x
-@gun:
- ; Type 1, the gun of the first event list: one pose per side and colour,
- ; picked by bits 5 and 6 of its event byte (p02:8077, latis_art.gun_shapes).
+ beq @phase
+ ; Type 1, the gun of the first event list: 3 * side and colour (bits 5 and 6
+ ; of its event byte, p02:8077) + aim, kept by lat_guns_aim (latis_guns.asm).
  cpy #1
  bne @dispatch
- lda lat_face,x
- lsr a
- lsr a
- lsr a
- lsr a
- lsr a
+@phase:
+ lda lat_phase,x
 @dispatch:
  sty lat_sel
  ldx lat_sel

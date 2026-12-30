@@ -2780,4 +2780,5 @@ late_movie_end:
  base $c000
 latis_arms:
  include "latis_arms.asm"
+ include "latis_guns.asm"
 latis_arms_end:

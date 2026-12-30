@@ -55,10 +55,25 @@ def sector_types(src,stage):
             p(0x71c7),p(0x7344),p(0x72ea),p(0x73f6),p(0x724e),p(0x71c0),p(0x7248)]
 
 
-# Fields whose gun (MSX type 1) gets its MSX drawing. Field 1 has guns too, but there
-# its old picture is the first pose of the growing cell (type 3, same pairs), so its
-# gun needs two new pairs in an OBJ window that is full.
+# Field 2 allocates its gun (MSX type 1) in place of the old picture, so that the
+# CHR layout does not move (gun_placeholder). Field 1 keeps its old picture for the
+# allocation: there it is the first pose of the growing cell (type 3, same pairs).
 GUN_FIELDS={2}
+# Fields whose guns turn the barrel to the pilot (gun_poses, latis_guns.asm).
+AIM_FIELDS=(1,2)
+# The second ship window ($C010) of the Salamander fields: the late kernel draws only
+# pairs 0-9 of the horizontal ship page 33 and pair 0 of the vertical page 37 there
+# (lat_ship_pose), so a page with a copy of those pairs takes its place and keeps
+# the rest for the guns and the weapons. The pages are reserved and empty until
+# install_late_obj_pages writes them, after every CHR allocation: nothing else,
+# not even the Nemesis 3 pictures that borrow tiles from all of CHR, sees them.
+# Slots per axis (tile pairs start at even slots):
+#   page 29, horizontal: 0-19 ship, 20-31 guns of field 1, 32-63 weapons
+#   page 65, vertical:   0-1 ship, 2-3 gun of field 2, 4-15 weapons, 16-63 the
+#                        two-player panel (BG $C0-$FF of the panel band)
+LATE_OBJ_PAGE=(29,65)
+LATE_SHIP_PAIRS=(10,1)
+GUN_SLOTS=(range(20,32,2),range(2,4,2))
 
 
 def gun_shapes(s,stage,base):
@@ -82,6 +97,88 @@ def gun_placeholder(s,stage):
     # move: the Nemesis 3 pictures borrow tiles from anywhere in CHR.
     desc=s.game.raw(0x6c5d+7,7)
     return cell_shape(s,s.vram(stage),desc[6],max(1,desc[2]//8),max(1,desc[3]//8))
+
+
+def gun_poses(s,stage,pal,lut,writes):
+    # Twelve poses, 3 * (event byte >> 5) + aim: the MSX drawing of side and colour
+    # (p02:81AE) plus the aim 0-2 (p02:80D0). The red gun takes the pairs of the
+    # green one with its own palette, as gun_shapes. Pairs the field windows already
+    # hold (field 2: the aim 2 pairs, and their flips for aim 0) keep their tiles;
+    # the others go to the gun slots of LATE_OBJ_PAGE at $C010 (tile 65 + slot).
+    table=s.game.raw(0x81ae,32);base=s.vram(stage);axis=int(s.vertical(stage))
+    art=[[pair_art(cell_shape(s,base,table[8*((2 if n&1 else 0)+(0 if n&2 else 1))+stage]+aim,2,2),pal,(0,0))
+          for aim in range(3)] for n in range(4)]
+    free=list(GUN_SLOTS[axis]);page=LATE_OBJ_PAGE[axis];poses=[]
+    for n in range(4):
+        for aim in range(3):
+            green,own=art[n&1][aim],art[n][aim]
+            if len(green)!=len(own):raise ValueError(('Salamander gun poses',stage,n,aim))
+            pose=[]
+            for (y,pat,attr,x),mine in zip(green,own):
+                if pat not in lut:
+                    if not free:raise ValueError(('Salamander gun slots',stage,axis))
+                    slot=free.pop(0);lut[pat]=65+slot;writes[(page,slot)]=pat
+                pose.append((y,pat,attr&~3|mine[2]&3,x))
+            poses.append(pose)
+    return poses
+
+
+def gun_aim_table(s,db):
+    # lat_gun_aims (latis_guns.asm): per 16-pixel cell (|dx| / 16 * 16 + |dy| / 16,
+    # p01:75E6), the aim of the MSX for each case, two bits each: case 0 horizontal
+    # field, pilot right of the gun; 1 the same, pilot left; 2 vertical field, pilot
+    # below; 3 the same, pilot above. The MSX path, read back from the cartridge:
+    # the angle of p01:7594 (cell table p01:763A, then the quadrant: 0 down, 0x40
+    # right, 0x80 up, 0xC0 left), a quarter turn in horizontal fields (p02:80B5),
+    # the fold (p02:80C0) and the cuts at 0x2A and 0x54 (p02:80C6). The case is
+    # enough: the other sign never changes the aim (checked for every cell).
+    g=s.game
+    if (g.raw(0x75b9,9)!=bytes.fromhex('3a00f0933003ed4434') or g.raw(0x75c8,9)!=bytes.fromhex('3a01f0923003ed4434')
+            or g.raw(0x75df,11)!=bytes.fromhex('7a1f1f1f1fe60f83213a76')
+            or g.raw(0x75f5,15)!=bytes.fromhex('7c0600a728020680bd792802ed4480')
+            or g.raw(0x80b5,27)!=bytes.fromhex('3a20e61f3a18f03002d640fe803802ed44010202d62a38030d10f9')):
+        raise ValueError('MSX gun aim code')
+    cells=g.raw(0x763a,256);quarter=g(0x80bf);cut=g(0x80ca);table=[]
+    for C in cells:
+        byte=0
+        for case in range(4):
+            aims=set()
+            for other in (0,1):
+                horizontal=case<2
+                sx,sy=(case&1,other) if horizontal else (other,case&1)
+                a=((C if sx==sy else -C)+(0x80 if sy else 0))&255
+                if horizontal:a=(a-quarter)&255
+                if a>=0x80:a=(-a)&255
+                aim=2
+                for _ in range(2):
+                    if a<cut:break
+                    a-=cut;aim-=1
+                aims.add(aim)
+            if len(aims)!=1:raise ValueError(('MSX gun aim depends on both signs',C,case))
+            byte|=aims.pop()<<(2*case)
+        table.append(byte)
+    return db('lat_gun_aims',table)
+
+
+def install_late_obj_pages(chrrom,ship_page,ship_poses,writes):
+    # After every CHR allocation. LATE_OBJ_PAGE[axis] gets the pairs of the ship's
+    # second page that the late kernel draws, in the same slots, plus the gun pairs.
+    from assets import SHIP_STATES
+    n=len(SHIP_STATES);report=[]
+    for axis,page in enumerate(LATE_OBJ_PAGE):
+        used={t//2 for pose in ship_poses[2*n*axis:2*n*(axis+1)] for _,t,_,_ in pose}
+        if max(used)>=32+LATE_SHIP_PAIRS[axis]:
+            raise ValueError(('Late kernel ship pairs beyond the copy',axis,max(used)))
+        src=1024*(ship_page[axis]+1);dst=1024*page;size=32*LATE_SHIP_PAIRS[axis]
+        if any(chrrom[dst:dst+size]):raise ValueError(('Late OBJ page not empty',page))
+        chrrom[dst:dst+size]=chrrom[src:src+size]
+        report.append({'axis':('horizontal','vertical')[axis],'page':page,'copy_of':ship_page[axis]+1,
+                       'ship_pairs':LATE_SHIP_PAIRS[axis],'gun_slots':[k[1] for k in sorted(writes) if k[0]==page]})
+    for (page,slot),pat in sorted(writes.items()):
+        at=1024*page+16*slot
+        if any(chrrom[at:at+32]):raise ValueError(('Late OBJ slot not empty',page,slot))
+        chrrom[at:at+32]=pat
+    return report
 
 
 def actor_shapes(s,stage):
@@ -207,8 +304,8 @@ def assign_pairs(atlas,patterns):
     return banks,lookup
 
 
-def actor_tables(atlas,storage,db,palettes):
-    s=source();out='';heads=[];sheets=[];ref=[]
+def actor_tables(atlas,storage,db,palettes,writes):
+    s=source();out=db('lat_obj_second',list(LATE_OBJ_PAGE));heads=[];sheets=[];ref=[]
     for stage in range(1,8):
         axis=int(s.vertical(stage));pal=palettes[axis]
         shapes=actor_shapes(s,stage)
@@ -235,6 +332,9 @@ def actor_tables(atlas,storage,db,palettes):
                 if not {slot,slot+1}<=free[p]:raise ValueError(('Salamander gun placeholder already in CHR',stage,p,slot))
                 atlas.pages[p][slot:slot+2]=[pat[:16],pat[16:]];atlas.cart[1024*p+16*slot:1024*p+16*slot+32]=pat
                 lut[pat]=lut.pop(old)
+        if stage in AIM_FIELDS:
+            # After the allocation, so that it does not move: the twelve aimed poses.
+            groups[1]=gun_poses(s,stage,pal,lut,writes)
         data=bytearray(); directory=[];indices={};rows=[]
         for t,poses in groups.items():
             first=len(rows)

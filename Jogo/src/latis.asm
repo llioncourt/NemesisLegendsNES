@@ -333,9 +333,8 @@ lat_configure_objects:
  tax
  lda ship_axis_page,x
  sta $c000
- clc
- adc #1
- sta $c010
+ lda lat_obj_second,x            ; the ship's second page as the late kernel
+ sta $c010                       ;   draws it, plus guns and weapons (latis_art)
  ldx lat_stage
  lda lat_sprites_0-1,x
  sta $d000
@@ -1189,6 +1188,9 @@ lat_frame:
  jsr lat_hidden_tick
  jsr lat_projectiles
  jsr lat_actors
+ lda #LATIS_ARMS_BANK            ; the guns turn to the pilot (latis_guns.asm)
+ sta $9000
+ jsr lat_guns_aim
 @present:
  jsr lat_oam
  jsr lat_publication

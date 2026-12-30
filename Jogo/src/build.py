@@ -737,7 +737,8 @@ def main():
         if any(atlas.pages[page][n]):raise ValueError(("Field CHR allocation",page,n))
         atlas.free[page].add(n)
     from latis_art import actor_tables as latis_actor_tables
-    latis_objects, latis_object_report=latis_actor_tables(atlas,data,db,palettes)
+    late_obj_writes={}
+    latis_objects, latis_object_report=latis_actor_tables(atlas,data,db,palettes,late_obj_writes)
     latis=latis_fields(atlas,data)
     latis_tables=latis_native_tables(latis,late_scores,len(requests)+len(kgc_ids),db)+latis_objects
     from latis_art import arenas as latis_arenas
@@ -830,6 +831,9 @@ def main():
         (temp/"p5_actors.inc").write_text(p5_data,encoding="ascii")
         (temp/"cr_tables.inc").write_text(cr_data,encoding="ascii")
         (temp/"latis_tables.inc").write_text(latis_tables,encoding="ascii")
+        from latis_art import gun_aim_table
+        from latis_fields import source as latis_source
+        (temp/"latis_guns_tables.inc").write_text(gun_aim_table(latis_source(),db),encoding="ascii")
         (temp/"gofer_tables.inc").write_text(gofer_tables,encoding="ascii")
         (temp/"gofer_final.inc").write_text(gofer_final_tables,encoding="ascii")
         (temp/"vn_tables.inc").write_text(vn_data,encoding="ascii")
@@ -856,6 +860,7 @@ def main():
         (temp/"briefing_tables.inc").write_text(brief_tables,encoding="ascii")
         for name in ("gofer_movie.asm","gofer_aux.asm","gofer_music.asm","gofer_arms.asm","gofer_equipment.asm","gofer_prizes.asm","gofer.asm","latis.asm","latis_film.asm","latis_relic.asm","latis_objects.asm","latis_encounters.asm","latis_boss.asm","oam_parts.asm","apu_note.asm","homeworld.asm","stronghold.asm","crystal.asm","packed_fields.asm","planet_five.asm","organic_field.asm","planet_four.asm","factory_boss.asm","factory_bridge.asm","factory_video.asm","factory_lights.asm","factory_beam.asm","factory_fixed.asm","theater.asm","planet_three.asm","ruins.asm","ruins_bridge.asm","ruin_secrets.asm","planet_two_animation.asm","planet_two.asm","planet_two_scene.asm","planet_two_boss.asm","planet.asm","planet_objects.asm","planet_scene.asm","planet_bridges.asm","stage8.asm","stage8_bridges.asm","stage8_scene.asm","stage7.asm","stage7_bridges.asm","stage6.asm","stage6_sky.asm","stage6_bridges.asm","stage6_hits.asm","stage5.asm","stage5_scene.asm","stage5_bridges.asm","first_wave.asm","stage4.asm","stage4_actors.asm","stage4_bridges.asm","rocks.asm","flow.asm","flow_resident.asm","ship_motion.asm","moai_waves.asm","stage_bridges.asm","live_arena.asm","stone_field.asm","scene.asm","scene_bridge.asm","scene_video.asm","arena.asm","field_fx.asm","effect_hooks.asm","music_writes.asm","combat.asm","late_panel.asm","late_window.asm","latis_arms.asm","capsules.asm","draw_drops.asm","forge.asm","forge_video.asm","flight_actors.asm","moai_logic.asm","motion.asm","campaign_audio.asm","briefing.asm","briefing_load.asm","chapter_music.asm","sequel.asm","sequel_core.asm","chapter_menu.asm","music.asm","hud.asm","hud_layout.asm","secrets.asm","arms.asm","ordnance.asm","fortress.asm","finale.asm","ending.asm","ending_nmi.asm","volcano.asm"):
             shutil.copyfile(GAME/"src"/name,temp/name)
+        shutil.copyfile(GAME/"src"/"latis_guns.asm",temp/"latis_guns.asm")
         modules=assemble("flight.asm","flight.bin",temp)
         labels=labels_from_listing(temp/"flight.asm.lst")
         # LATIS_ARMS_BANK: the code assembled last, at $C000, must stay in its 8 KiB window.
@@ -926,6 +931,8 @@ def main():
         prg=data.install_tails(prg,labels)
         size=1<<(len(prg)+BANK-1).bit_length()
         prg=prg.ljust(size-BANK,b"\xff")+fixed
+        from latis_art import install_late_obj_pages
+        late_obj_report=install_late_obj_pages(chrrom,ship_page,poses,late_obj_writes)
         chrrom.extend(bytes((1<<(len(chrrom)-1).bit_length())-len(chrrom)))
         if len(prg)>512*1024 or len(chrrom)>256*1024:
             raise ValueError(("VRC7 address range exceeded",len(prg),len(chrrom),len(data.pages)))
@@ -959,6 +966,7 @@ def main():
                 "nes_score_voices":nes_voices_used,"first_ending":ending_meta,"second_core":core_meta,"sequel_maps":[{"msx_internal_stage":r["native_stage"],"columns":r["width"],"mounts":len(r["mounts"])} for r in next_worlds],"second_stage":{"msx_internal_stage":1,"world_columns":second["width"],"terrain_start":second["tile_start"],"terrain_stop_exclusive":second["tile_stop"],"solid_tile_limit":second["collision_limit"],"turret_spawns":len(second["mounts"]),"nes_turret_and_projectile_poses":turret_ids},"nemesis2_briefing":brief_meta,"nemesis2_music":fm_report,"nemesis_sccplus":kgc_report,"chapter_menu_type":menu_letters,"briefing_player_sources":zoom_ids,"fortress":fortress_meta,"first_nemesis_routes":routes,"ship_pose_count":len(proof),"player_poses":proof,"encounter_poses":enemy_ids}
         report["prg_space"]=prg_space(data,aux_data,labels,prg)
         report["chr_free_pages"]=[p for p in reserved_chr if not any(chrrom[p*1024:(p+1)*1024])]
+        report["late_obj_pages"]=late_obj_report
         report["field_effects_audit"]=verify_field(rom,labels,5+len(data.pages),rooms,routes,temp)
         report["revision_audit"]=verify_revision(rom,labels,5+len(data.pages),report,temp)
         report["combat_audit"]=verify_combat(rom,labels,5+len(data.pages),report,temp)
